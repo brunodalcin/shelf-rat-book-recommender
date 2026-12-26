@@ -7,6 +7,27 @@ const moodInput = document.querySelector("#mood");
 const yearInput = document.querySelector("#year");
 const submitButton = form.querySelector("button");
 const bookTemplate = document.querySelector("#book-template");
+const themeButton = document.querySelector("#theme");
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
+function isDark() {
+  const { theme } = document.documentElement.dataset;
+  return theme ? theme === "dark" : systemDark.matches;
+}
+
+function updateThemeButton() {
+  themeButton.setAttribute("aria-pressed", String(isDark()));
+}
+
+themeButton.addEventListener("click", () => {
+  const theme = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  // storage can be blocked; the theme then lasts until the page is closed
+  try { localStorage.setItem("theme", theme); } catch {}
+  updateThemeButton();
+});
+systemDark.addEventListener("change", updateThemeButton);
+updateThemeButton();
 
 function addTurn(query) {
   const turn = document.createElement("section");

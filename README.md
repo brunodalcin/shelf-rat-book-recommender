@@ -2,6 +2,8 @@
 
 Describe what you feel like reading and get five books that match, from a catalog of about 10,000 titles. It runs on a small local model, with no paid API.
 
+![Searching ShelfRat for "A lonely robot learning what it means to be human" and scrolling through the five books it finds](docs/demo.gif)
+
 ## Structure
 
 | Path | Contents |

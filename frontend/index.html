@@ -8,10 +8,17 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23c8281f' d='M3 5h8v24H3z'/><path fill='%231c3c9c' d='M12 2h9v27h-9z'/><path fill='%23f4bd1d' d='M22 8h7v21h-7z'/></svg>">
     <link rel="preload" href="/fonts/cabin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/styles.css">
+    <script src="/theme.js"></script>
   </head>
   <body>
     <main>
       <a id="brand" href="/">ShelfRat</a>
+      <button id="theme" type="button" aria-label="Dark mode" title="Switch between light and dark">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <path class="bulb" d="M9 17c0-2.2-3-3.6-3-7.5a6 6 0 0 1 12 0c0 3.9-3 5.3-3 7.5z"/>
+          <path d="M9.5 20h5M11 22.5h2"/>
+        </svg>
+      </button>
       <header id="intro">
         <h1>What do you feel like reading?</h1>
         <p>Describe a plot, a subject or a feeling and get five books.</p>

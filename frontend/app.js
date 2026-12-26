@@ -29,7 +29,7 @@ themeButton.addEventListener("click", () => {
 systemDark.addEventListener("change", updateThemeButton);
 updateThemeButton();
 
-function addTurn(query) {
+function startTurn(query) {
   const turn = document.createElement("section");
   turn.className = "turn";
   const heading = document.createElement("h2");
@@ -38,7 +38,8 @@ function addTurn(query) {
   status.className = "status";
   status.textContent = "Sniffing through the shelves…";
   turn.append(heading, status);
-  conversation.append(turn);
+  // a new search replaces the previous one
+  conversation.replaceChildren(turn);
   return { turn, status };
 }
 
@@ -100,7 +101,7 @@ form.addEventListener("submit", async (event) => {
 
   submitButton.disabled = true;
   main.classList.add("active");
-  const { turn, status } = addTurn(query);
+  const { turn, status } = startTurn(query);
   turn.scrollIntoView();
 
   try {

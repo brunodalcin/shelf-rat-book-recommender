@@ -47,16 +47,17 @@ h1 { font-size: clamp(2.25rem, 6vw, 3.5rem); }
 #theme {
   position: absolute;
   top: .8rem;
-  right: calc(var(--gutter) - .6rem);
+  right: var(--gutter);
   display: grid;
   place-items: center;
   width: 2.75rem;
   padding: 0;
-  border: 0;
-  border-radius: 3px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
   background: none;
   color: inherit;
 }
+#theme:hover { background: light-dark(#ececef, #2a2a30); }
 #theme svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 /* lit in light mode, off in dark mode */
 #theme .bulb { fill: light-dark(#f4bd1d, transparent); }
@@ -123,7 +124,6 @@ button:disabled { opacity: .55; cursor: default; }
 .active #composer { position: sticky; bottom: 0; padding-block: .9rem; border-top: 1px solid var(--line); background: var(--page); }
 
 .turn { max-width: 62rem; scroll-margin-top: 2rem; }
-.turn + .turn { margin-top: 4rem; }
 .turn h2 { font-size: clamp(1.75rem, 4.5vw, 2.75rem); overflow-wrap: anywhere; }
 .status { margin: .5rem 0 2rem; color: var(--muted); }
 .status.error { color: var(--error); }

@@ -1,0 +1,5 @@
+# runtime only: this is what Vercel installs
+fastapi==0.168.5
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3

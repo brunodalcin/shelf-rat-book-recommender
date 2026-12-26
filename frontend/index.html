@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ShelfRat</title>
+    <meta name="description" content="Describe what you feel like reading and get five books that match.">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23c8281f' d='M3 5h8v24H3z'/><path fill='%231c3c9c' d='M12 2h9v27h-9z'/><path fill='%23f4bd1d' d='M22 8h7v21h-7z'/></svg>">
+    <link rel="preload" href="/fonts/cabin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main>
+      <a id="brand" href="/">ShelfRat</a>
+      <header id="intro">
+        <h1>What do you feel like reading?</h1>
+        <p>Describe a plot, a subject or a feeling and get five books.</p>
+      </header>
+
+      <div id="conversation" aria-live="polite"></div>
+
+      <form id="composer">
+        <label class="visually-hidden" for="query">Describe the book you want</label>
+        <textarea id="query" rows="1" minlength="3" maxlength="500" required
+          placeholder="A detective story set in a small village"></textarea>
+        <div class="controls">
+          <select id="category" aria-label="Genre">
+            <option value="">Any genre</option>
+            <option>Fiction</option>
+            <option>Nonfiction</option>
+            <option>Children's Fiction</option>
+            <option>Children's Nonfiction</option>
+          </select>
+          <select id="mood" aria-label="Mood">
+            <option value="">Any mood</option>
+            <option value="joy">Joyful</option>
+            <option value="fear">Suspenseful</option>
+            <option value="sadness">Sad</option>
+            <option value="surprise">Surprising</option>
+            <option value="anger">Angry</option>
+          </select>
+          <select id="year" aria-label="Publication year">
+            <option value="">Any year</option>
+            <option value="2020">Since 2020</option>
+            <option value="2015">Since 2015</option>
+            <option value="2010">Since 2010</option>
+          </select>
+          <button type="submit">Find books</button>
+        </div>
+      </form>
+
+      <section id="about" aria-label="About this project">
+        <pre role="img" aria-label="A rat holding up an open book">    .--.       .--.
+   (    )_____(    )
+    '._/ o   o \_.'
+       \       /
+     ---\     /---
+     --- \_@_/ ---
+  .--(_)--|_|--(_)--.
+  |        |        |   __
+  | SHELF  |  RAT   |  (  \
+  |        |        |      )
+  |        |        |     /
+  '--------'--------'    /
+      (___) (___)_______/</pre>
+        <p>ShelfRat is a study project on semantic search. A small language model, <a href="https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2">all-MiniLM-L6-v2</a>, compares the meaning of your request with about 5,100 book descriptions. The moods come from a second model, <a href="https://huggingface.co/j-hartmann/emotion-english-distilroberta-base">DistilRoBERTa</a>.</p>
+        <p><a href="https://github.com/brunodalcin">See the repo on GitHub</a></p>
+      </section>
+    </main>
+
+    <template id="book-template">
+      <li class="book">
+        <div class="cover"><span></span></div>
+        <div>
+          <h3></h3>
+          <p class="authors"></p>
+          <p class="description"></p>
+          <button type="button" class="more" aria-expanded="false" hidden>Read more</button>
+          <p class="details"></p>
+        </div>
+      </li>
+    </template>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

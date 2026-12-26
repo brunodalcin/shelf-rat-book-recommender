@@ -1,0 +1,9 @@
+# not needed by the site
+/venv
+/.venv
+/data
+/chroma_db
+/notebooks
+/scripts
+/tests
+requirements-dev.txt

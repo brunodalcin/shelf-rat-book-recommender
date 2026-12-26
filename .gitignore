@@ -1,0 +1,27 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Datasets and the Chroma index, rebuilt by the notebooks
+/data/
+/chroma_db/
+
+# Secrets
+.env
+.env.*
+
+# Vercel
+.vercel/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

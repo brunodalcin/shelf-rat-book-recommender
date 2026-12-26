@@ -1,0 +1,72 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def recommend(**body):
+    return client.post("/api/recommendations", json=body)
+
+
+def test_finds_a_book_by_its_meaning():
+    response = recommend(query="an old preacher writing letters to his young son")
+    assert response.status_code == 200
+    books = response.json()["books"]
+    assert len(books) == 5
+    assert any(book["title"].startswith("Gilead") for book in books)
+
+
+@pytest.mark.parametrize("limit", [3, 4, 5])
+def test_returns_the_requested_number_of_different_books(limit):
+    books = recommend(query="space adventure", limit=limit).json()["books"]
+    assert len({book["isbn13"] for book in books}) == limit
+
+
+@pytest.mark.parametrize(
+    "category", ["Fiction", "Nonfiction", "Children's Fiction", "Children's Nonfiction"]
+)
+def test_category_filter(category):
+    books = recommend(query="animals", category=category, mood="joy").json()["books"]
+    assert [book["category"] for book in books] == [category] * 5
+
+
+@pytest.mark.parametrize("min_year", [2010, 2020])
+def test_year_filter(min_year):
+    books = recommend(query="animals", min_year=min_year, mood="joy").json()["books"]
+    assert len(books) == 5
+    assert all(book["published_year"] >= min_year for book in books)
+
+
+def test_filters_without_matches_return_no_books():
+    assert recommend(query="animals", min_year=2100).json()["books"] == []
+
+
+def test_mood_changes_the_ranking():
+    plain = recommend(query="a family story").json()["books"]
+    sad = recommend(query="a family story", mood="sadness").json()["books"]
+    assert plain != sad
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"query": "  "}, {"query": "x" * 501}, {"query": "ok then", "limit": 50}, {"query": "ok then", "mood": "bored"}, {}],
+)
+def test_rejects_invalid_requests(body):
+    assert recommend(**body).status_code == 422
+
+
+def test_accepts_broken_unicode():
+    response = client.post(
+        "/api/recommendations",
+        content=r'{"query": "\ud800 dragons"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 200
+
+
+def test_serves_the_site():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]

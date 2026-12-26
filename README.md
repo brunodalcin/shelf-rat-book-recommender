@@ -1,6 +1,6 @@
 # ShelfRat
 
-Describe what you feel like reading and get five books that match, from a catalog of about 5,100 titles. It runs on a small local model, with no paid API.
+Describe what you feel like reading and get five books that match, from a catalog of about 10,000 titles. It runs on a small local model, with no paid API.
 
 ## Structure
 

@@ -1,7 +1,10 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.recommender import ASSETS_DIR
 
 client = TestClient(app)
 
@@ -64,6 +67,11 @@ def test_accepts_broken_unicode():
         headers={"Content-Type": "application/json"},
     )
     assert response.status_code == 200
+
+
+def test_home_page_shows_the_catalog_size():
+    count = len(json.loads((ASSETS_DIR / "books.json").read_text(encoding="utf-8")))
+    assert f'id="book-count">{count:,}<' in client.get("/").text
 
 
 def test_serves_the_site():

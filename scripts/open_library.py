@@ -38,6 +38,8 @@ ADULT_DESCRIPTION = re.compile(
     r"sexually explicit|mature (audiences|readers|content)|sexual content",
     re.I,
 )
+# summaries and box sets of other books, or titles in another alphabet
+BAD_TITLE = re.compile(r"^(summary|workbook|study guide)\b|collection set|box(ed)? set|^[^a-z0-9]*$", re.I)
 COMMON_ENGLISH = set("the of and to a in is that for with his her he she it as on by from who".split())
 
 
@@ -179,6 +181,7 @@ def select_books(candidates: list[dict], descriptions: dict[str, str]) -> list[d
         isbn13 = find_isbn13(candidate)
         if (
             isbn13
+            and not BAD_TITLE.search(candidate["title"])
             and candidate.get("author_name")
             and candidate.get("cover_i")
             and len(description.split()) >= MIN_WORDS

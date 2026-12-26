@@ -5,6 +5,7 @@ Run from the project root: python -m scripts.build_index
 
 import json
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -13,11 +14,11 @@ import pandas as pd
 from app.embedder import Embedder
 from app.recommender import ASSETS_DIR
 from app.schemas import Mood
-from scripts.open_library import FIRST_YEAR
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 CLASSIC_BOOKS = DATA_DIR / "books_w_emotions.csv"  # made by the notebooks
 RECENT_BOOKS = DATA_DIR / "recent_books.csv"  # made by update_catalog
+HOME_PAGE = Path(__file__).parent.parent / "frontend" / "index.html"
 BATCH_SIZE = 32
 
 
@@ -57,20 +58,27 @@ def embed_all(texts: list[str]) -> np.ndarray:
 
 
 def load_books() -> pd.DataFrame:
-    classics = pd.read_csv(CLASSIC_BOOKS)
-    # this dataset has the year of the edition: its few "recent" books are reprints of old ones
-    classics.loc[classics["published_year"] >= FIRST_YEAR, "published_year"] = None
-    recent = [pd.read_csv(RECENT_BOOKS)] if RECENT_BOOKS.exists() else []
-    books = pd.concat([classics, *recent], ignore_index=True)
+    # the classics have the year of the edition, the recent books the year of the first one
+    sources = [path for path in (CLASSIC_BOOKS, RECENT_BOOKS) if path.exists()]
+    books = pd.concat([pd.read_csv(path) for path in sources], ignore_index=True)
 
     # keep only the most rated edition of each book
-    books = books.sort_values("ratings_count", ascending=False)
+    books = books.sort_values("ratings_count", ascending=False, kind="stable")
     same_book = [
         books["title"].str.lower().str.replace(r"\W+", "", regex=True),
         books["authors"].str.split(";").str[0].str.lower().str.replace(r"\W+", "", regex=True),
     ]
     repeated = pd.concat(same_book, axis=1).duplicated() | books.duplicated("isbn13")
     return books[~repeated].sort_values("isbn13")
+
+
+def show_book_count(count: int) -> None:
+    """Keep the total on the home page the same as the catalog."""
+    page = HOME_PAGE.read_text(encoding="utf-8")
+    page, found = re.subn(r'(id="book-count">)[\d,]*', rf"\g<1>{count:,}", page)
+    if not found:
+        print("Warning: the home page has no #book-count element")
+    HOME_PAGE.write_text(page, encoding="utf-8", newline="\n")
 
 
 def main() -> None:
@@ -83,6 +91,7 @@ def main() -> None:
         json.dumps(records, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
     np.save(ASSETS_DIR / "embeddings.npy", vectors)
+    show_book_count(len(records))
     print(f"Indexed {len(records)} books")
 
 

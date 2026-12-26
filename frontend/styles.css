@@ -15,6 +15,8 @@
   --blue: light-dark(#1c3c9c, #9db4ff);
   --on-blue: light-dark(#fff, #10183a);
   --error: light-dark(#b3231b, #ff9d94);
+  --star: light-dark(#e9ab00, #f4bd1d);
+  --star-off: light-dark(#d4d4d8, #4b4b54);
   --gutter: max(5vw, 1rem);
 }
 
@@ -137,6 +139,14 @@ button:disabled { opacity: .55; cursor: default; }
 .book h3 { margin: 0; font-size: 1.375rem; font-weight: 700; line-height: 1.2; text-wrap: balance; }
 .book p { margin: 0; }
 .authors { font-size: 1.125rem; }
+.book .rating { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; color: var(--muted); font-size: 1rem; }
+/* five star shapes cut out of a bar that is yellow up to the rating */
+.stars {
+  width: 6.25rem;
+  height: 1.25rem;
+  background: linear-gradient(to right, var(--star) var(--fill), var(--star-off) 0);
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 1l3.4 7.1 7.6 1-5.6 5.4 1.4 7.8L12 18.5l-6.8 3.8 1.4-7.8L1 9.1l7.6-1z'/></svg>") 0 0 / 1.25rem 1.25rem repeat-x;
+}
 .book .description { max-width: 65ch; margin-top: .75rem; overflow-wrap: anywhere; }
 .description:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .more { padding: 0; border: 0; background: none; color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
@@ -144,6 +154,30 @@ button:disabled { opacity: .55; cursor: default; }
 [hidden] { display: none; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* wide screens: the five books side by side, with covers as tall as the
+   window allows, so that all the results fit without scrolling */
+@media (min-width: 75rem) {
+  .active { --around-cover: 34rem; --lines: 4; }
+  .active #conversation { padding-block: 1.25rem 1rem; }
+  .turn { max-width: none; }
+  .turn h2 { overflow: hidden; font-size: 2.25rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+  .status { margin: .25rem 0 1.25rem; }
+  .books { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2rem; }
+  .book { grid-template-columns: minmax(0, 1fr); align-content: start; gap: .75rem; }
+  .cover, .cover:has(img) { grid-template-rows: minmax(0, 1fr); height: clamp(7rem, 100dvh - var(--around-cover), 24rem); min-height: 0; }
+  .cover:not(:has(img)) { width: fit-content; max-width: 100%; aspect-ratio: 2 / 3; overflow: hidden; }
+  .cover img { height: 100%; object-fit: contain; object-position: left bottom; }
+  .book h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 1.25rem; }
+  .authors { overflow: hidden; font-size: 1.0625rem; text-overflow: ellipsis; white-space: nowrap; }
+  .book .description { margin-top: .5rem; }
+  .description:not(.open) { -webkit-line-clamp: var(--lines); }
+  .more { min-height: 2rem; }
+  .book .details { margin-top: .25rem; }
+}
+@media (min-width: 75rem) and (max-height: 46rem) {
+  .active { --around-cover: 31rem; --lines: 2; }
+}
 
 @media (max-width: 40rem) {
   #composer { gap: .75rem; }

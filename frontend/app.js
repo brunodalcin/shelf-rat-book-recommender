@@ -34,6 +34,7 @@ function startTurn(query) {
   turn.className = "turn";
   const heading = document.createElement("h2");
   heading.textContent = query;
+  heading.title = query;
   const status = document.createElement("p");
   status.className = "status";
   status.textContent = "Sniffing through the shelves…";
@@ -41,6 +42,18 @@ function startTurn(query) {
   // a new search replaces the previous one
   conversation.replaceChildren(turn);
   return { turn, status };
+}
+
+function renderRating(element, rating) {
+  if (!rating) {
+    element.remove();
+    return;
+  }
+  const label = rating.toFixed(1);
+  // a 3.85 rating lights three stars and 85% of the fourth
+  element.querySelector(".stars").style.setProperty("--fill", `${rating / 5 * 100}%`);
+  element.querySelector(".stars").setAttribute("aria-label", `Rated ${label} of 5`);
+  element.querySelector(".score").textContent = label;
 }
 
 function renderBook(book) {
@@ -57,13 +70,15 @@ function renderBook(book) {
     image.src = book.thumbnail;
   }
 
-  item.querySelector("h3").textContent = book.title;
+  const title = item.querySelector("h3");
+  title.textContent = book.title;
+  title.title = book.title;
+  renderRating(item.querySelector(".rating"), book.average_rating);
   item.querySelector(".authors").textContent = book.authors.join(", ");
   item.querySelector(".details").textContent = [
     book.category,
     book.published_year,
     book.num_pages && `${book.num_pages} pages`,
-    book.average_rating && `Rated ${book.average_rating} of 5`,
   ].filter(Boolean).join(" · ");
   item.querySelector(".description").textContent = book.description;
   return item;

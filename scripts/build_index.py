@@ -73,9 +73,9 @@ def load_books() -> pd.DataFrame:
 
 
 def show_book_count(count: int) -> None:
-    """Keep the total on the home page the same as the catalog."""
+    """Keep the total on the home page close to the catalog, rounded to the nearest hundred."""
     page = HOME_PAGE.read_text(encoding="utf-8")
-    page, found = re.subn(r'(id="book-count">)[\d,]*', rf"\g<1>{count:,}", page)
+    page, found = re.subn(r'(id="book-count">)[\d,]*', rf"\g<1>{round(count, -2):,}", page)
     if not found:
         print("Warning: the home page has no #book-count element")
     HOME_PAGE.write_text(page, encoding="utf-8", newline="\n")

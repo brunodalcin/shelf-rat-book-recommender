@@ -2,6 +2,13 @@
 
 Describe what you feel like reading and get five books that match, from a catalog of about 10,000 titles. It runs on a small local model, with no paid API.
 
+This is a study project about **semantic search** and the retrieval side of **RAG** (retrieval-augmented generation): finding books by meaning instead of by matching keywords.
+
+- **Retrieval:** every book's title, authors and description become a 384-dimension embedding ahead of time. Your request goes through the same model, and cosine similarity picks the closest books. Category and year work as filters, and mood reorders the best matches.
+- **No generation step:** RAG normally passes the retrieved text to an LLM to write an answer. Here the retrieved books are the answer, so there is no LLM and no invented title.
+- **Architecture:** one **FastAPI** app serves both the API and a plain HTML, CSS and JavaScript site. The embedding model runs on the CPU with **ONNX Runtime**, and the vectors live in a **NumPy** file, since a catalog this size doesn't need a vector database.
+- **Exploration:** the notebooks prototype the search with **LangChain** and **Chroma**, and score the emotions in each description with a **Hugging Face** model.
+
 ![Searching ShelfRat for "A lonely robot learning what it means to be human" and scrolling through the five books it finds](docs/demo.gif)
 
 ## Structure

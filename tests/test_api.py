@@ -3,8 +3,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from app.embedder import ASSETS_DIR
 from app.main import app
-from app.recommender import ASSETS_DIR
+from app.schemas import Category, Mood
 
 client = TestClient(app)
 
@@ -19,6 +20,13 @@ def test_finds_a_book_by_its_meaning():
     books = response.json()["books"]
     assert len(books) == 5
     assert any(book["title"].startswith("Gilead") for book in books)
+
+
+def test_finds_a_book_from_a_request_in_portuguese():
+    books = recommend(
+        query="um astronauta acorda sem memória em uma missão para salvar a humanidade", language="pt"
+    ).json()["books"]
+    assert any(book["title"] == "Project Hail Mary" for book in books)
 
 
 @pytest.mark.parametrize("limit", [3, 4, 5])
@@ -54,7 +62,7 @@ def test_mood_changes_the_ranking():
 
 @pytest.mark.parametrize(
     "body",
-    [{"query": "  "}, {"query": "x" * 501}, {"query": "ok then", "limit": 50}, {"query": "ok then", "mood": "bored"}, {}],
+    [{"query": "  "}, {"query": "x" * 501}, {"query": "ok then", "limit": 50}, {"query": "ok then", "mood": "bored"}, {"query": "ok then", "language": "xx"}, {}],
 )
 def test_rejects_invalid_requests(body):
     assert recommend(**body).status_code == 422
@@ -72,6 +80,16 @@ def test_accepts_broken_unicode():
 def test_home_page_shows_the_catalog_size():
     count = len(json.loads((ASSETS_DIR / "books.json").read_text(encoding="utf-8")))
     assert f'id="book-count">{round(count, -2):,}<' in client.get("/").text
+
+
+def test_books_have_a_description_in_portuguese():
+    books = recommend(query="a dragon and a young wizard").json()["books"]
+    assert all(book["description_pt"] and book["description_pt"] != book["description"] for book in books)
+
+
+def test_site_filters_match_the_api():
+    page = client.get("/").text
+    assert all(f'<option value="{value}">' in page for value in [*Category, *Mood])
 
 
 def test_serves_the_site():

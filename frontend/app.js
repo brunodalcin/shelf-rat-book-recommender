@@ -1,3 +1,5 @@
+import { getLanguage, getMessages, switchLanguage } from "./language.js";
+
 const main = document.querySelector("main");
 const conversation = document.querySelector("#conversation");
 const form = document.querySelector("#composer");
@@ -8,6 +10,7 @@ const yearInput = document.querySelector("#year");
 const submitButton = form.querySelector("button");
 const bookTemplate = document.querySelector("#book-template");
 const themeButton = document.querySelector("#theme");
+const languageButton = document.querySelector("#language");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 
 function isDark() {
@@ -29,6 +32,14 @@ themeButton.addEventListener("click", () => {
 systemDark.addEventListener("change", updateThemeButton);
 updateThemeButton();
 
+// draws the current status and books again when the language changes
+let redraw = () => {};
+
+languageButton.addEventListener("click", () => {
+  switchLanguage();
+  redraw();
+});
+
 function startTurn(query) {
   const turn = document.createElement("section");
   turn.className = "turn";
@@ -37,10 +48,11 @@ function startTurn(query) {
   heading.title = query;
   const status = document.createElement("p");
   status.className = "status";
-  status.textContent = "Sniffing through the shelves…";
   turn.append(heading, status);
   // a new search replaces the previous one
   conversation.replaceChildren(turn);
+  redraw = () => { status.textContent = getMessages().searching; };
+  redraw();
   return { turn, status };
 }
 
@@ -49,10 +61,10 @@ function renderRating(element, rating) {
     element.remove();
     return;
   }
-  const label = rating.toFixed(1);
+  const label = rating.toLocaleString(getLanguage(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   // a 3.85 rating lights three stars and 85% of the fourth
   element.querySelector(".stars").style.setProperty("--fill", `${rating / 5 * 100}%`);
-  element.querySelector(".stars").setAttribute("aria-label", `Rated ${label} of 5`);
+  element.querySelector(".stars").setAttribute("aria-label", getMessages().rated(label));
   element.querySelector(".score").textContent = label;
 }
 
@@ -76,17 +88,22 @@ function renderBook(book) {
   renderRating(item.querySelector(".rating"), book.average_rating);
   item.querySelector(".authors").textContent = book.authors.join(", ");
   item.querySelector(".details").textContent = [
-    book.category,
+    getMessages().categories[book.category] ?? book.category,
     book.published_year,
-    book.num_pages && `${book.num_pages} pages`,
+    book.num_pages && getMessages().pages(book.num_pages),
   ].filter(Boolean).join(" · ");
-  item.querySelector(".description").textContent = book.description;
+  const description = item.querySelector(".description");
+  // books added recently may not have a translation yet
+  const translated = getLanguage() === "pt-BR" && book.description_pt;
+  description.textContent = translated || book.description;
+  description.lang = translated ? "pt-BR" : "en";
   return item;
 }
 
 function setUpReadMore(item) {
   const description = item.querySelector(".description");
   const button = item.querySelector(".more");
+  button.textContent = getMessages().more;
   // the text may start or stop fitting when the window changes size
   new ResizeObserver(() => {
     if (description.classList.contains("open")) return;
@@ -94,7 +111,7 @@ function setUpReadMore(item) {
   }).observe(description);
   button.addEventListener("click", () => {
     const open = description.classList.toggle("open");
-    button.textContent = open ? "Read less" : "Read more";
+    button.textContent = open ? getMessages().less : getMessages().more;
     button.setAttribute("aria-expanded", String(open));
   });
 }
@@ -122,23 +139,26 @@ form.addEventListener("submit", async (event) => {
   try {
     const books = await fetchBooks({
       query,
+      language: getLanguage() === "en" ? "en" : "pt",
       category: categoryInput.value || null,
       mood: moodInput.value || null,
       min_year: Number(yearInput.value) || null,
     });
     const list = document.createElement("ul");
     list.className = "books";
-    list.append(...books.map(renderBook));
     turn.append(list);
-    list.querySelectorAll(".book").forEach(setUpReadMore);
-    status.textContent = books.length
-      ? `${books.length} ${books.length === 1 ? "book" : "books"} close to your description`
-      : "No books match these filters. Try a wider year range or any genre.";
+    redraw = () => {
+      list.replaceChildren(...books.map(renderBook));
+      list.querySelectorAll(".book").forEach(setUpReadMore);
+      status.textContent = books.length ? getMessages().found(books.length) : getMessages().nothing;
+    };
+    redraw();
     queryInput.value = "";
   } catch (error) {
     console.error(error);
     status.classList.add("error");
-    status.textContent = "The search didn’t go through. Check your connection and try again.";
+    redraw = () => { status.textContent = getMessages().failed; };
+    redraw();
   } finally {
     submitButton.disabled = false;
     turn.scrollIntoView();

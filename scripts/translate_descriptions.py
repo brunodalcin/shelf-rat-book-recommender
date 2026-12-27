@@ -13,12 +13,15 @@ data/translations/reviewed.txt, one per line, such as 0001.txt@@10.
 import argparse
 import json
 import re
+from collections import Counter, defaultdict
 
 from app.embedder import ASSETS_DIR
+from app.glossary import simplify
 from app.storage import read_json, write_json
 from scripts.build_index import DATA_DIR
 
 OUTPUT = ASSETS_DIR / "descriptions_pt.json.gz"
+ACCENTS = ASSETS_DIR / "accents_pt.json.gz"
 WORK_DIR = DATA_DIR / "translations"
 TODO_DIR = WORK_DIR / "todo"
 DONE_DIR = WORK_DIR / "done"
@@ -116,6 +119,21 @@ def find_problem(original: str, translation: str) -> str | None:
     return None
 
 
+def find_accents(texts: list[str]) -> dict[str, str]:
+    """Words that are almost always written with the same accents, by their form without them."""
+    counts = Counter(word for text in texts for word in re.findall(r"[^\W\d_]+", text.lower()))
+    forms = defaultdict(Counter)
+    for word, count in counts.items():
+        forms[simplify(word)][word] = count
+    accents = {}
+    for plain, words in sorted(forms.items()):
+        word, count = words.most_common(1)[0]
+        # "esta" and "está" are both common, so nobody knows which one the person meant
+        if word != plain and count >= 3 and count >= 0.9 * sum(words.values()):
+            accents[plain] = word
+    return accents
+
+
 def collect() -> None:
     translations = load_translations()
     index = json.loads((WORK_DIR / "index.json").read_text(encoding="utf-8"))
@@ -140,6 +158,7 @@ def collect() -> None:
     current = [book["isbn13"] for book in load_books()]
     translations = {isbn13: translations[isbn13] for isbn13 in current if isbn13 in translations}
     write_json(OUTPUT, translations)
+    write_json(ACCENTS, find_accents(list(translations.values())))
     print("\n".join(problems[:60]))
     print(f"Accepted {accepted}, problems {len(problems)}, translated {len(translations)} of {len(current)}")
 

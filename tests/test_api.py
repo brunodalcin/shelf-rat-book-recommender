@@ -1,6 +1,11 @@
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app import main
 from app.embedder import ASSETS_DIR
 from app.main import app
 from app.schemas import Category, Mood
@@ -53,6 +58,26 @@ def test_filters_without_matches_return_no_books():
     assert recommend(query="animals", min_year=2100).json()["books"] == []
 
 
+def test_names_are_not_translated():
+    books = recommend(query="livros do Stephen King", language="pt").json()["books"]
+    # books by the author or about the author
+    assert all("Stephen King" in book["title"] + str(book["authors"]) for book in books)
+
+
+def test_simultaneous_first_requests_load_the_models_once(monkeypatch):
+    loads = []
+
+    def slow_load():
+        loads.append(1)
+        time.sleep(0.1)
+        return "recommender"
+
+    monkeypatch.setattr(main, "load_recommender", lru_cache(maxsize=1)(slow_load))
+    with ThreadPoolExecutor(5) as pool:
+        list(pool.map(lambda _: main.get_recommender(), range(5)))
+    assert len(loads) == 1
+
+
 def test_mood_changes_the_ranking():
     plain = recommend(query="a family story").json()["books"]
     sad = recommend(query="a family story", mood="sadness").json()["books"]
@@ -61,7 +86,7 @@ def test_mood_changes_the_ranking():
 
 @pytest.mark.parametrize(
     "body",
-    [{"query": "  "}, {"query": "x" * 501}, {"query": "ok then", "limit": 50}, {"query": "ok then", "mood": "bored"}, {"query": "ok then", "language": "xx"}, {}],
+    [{"query": "     "}, {"query": "x" * 501}, {"query": "ok then", "limit": 50}, {"query": "ok then", "mood": "bored"}, {"query": "ok then", "language": "xx"}, {}],
 )
 def test_rejects_invalid_requests(body):
     assert recommend(**body).status_code == 422

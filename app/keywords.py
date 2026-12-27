@@ -15,10 +15,19 @@ STOP_WORDS = set(
 )
 
 
+def remove_ending(word: str) -> str:
+    """The same result for 'horse' and 'horses', 'story' and 'stories', 'bee' and 'bees'."""
+    if len(word) > 3:
+        word = re.sub(r"(?<=[^s])s$", "", word)
+    if len(word) > 4:
+        word = re.sub(r"(ing|ed|e)$", "", word)
+    return re.sub(r"(?<=..)i$", "y", word)
+
+
 def split_words(text: str) -> list[str]:
     """Lowercase words without the most common endings, so 'dragons' finds 'dragon'."""
-    words = [word for word in re.findall(r"[a-z0-9]+", text.lower()) if word not in STOP_WORDS]
-    return [re.sub(r"(ing|ed|es|s)$", "", word) if len(word) > 4 else word for word in words]
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return [remove_ending(word) for word in words if word not in STOP_WORDS]
 
 
 def build_keywords(texts: list[str], path: Path) -> None:

@@ -9,6 +9,7 @@ from tokenizers import Tokenizer
 
 from app.embedder import ASSETS_DIR
 from app.glossary import add_missing_terms, look_up
+from app.storage import read_json
 
 MODEL_DIR = ASSETS_DIR / "translator"
 LAYERS = 6
@@ -51,6 +52,7 @@ class Translator:
             for side in ("decoder", "encoder")
             for kind in ("key", "value")
         ]
+        self._accents = read_json(ASSETS_DIR / "accents_pt.json.gz")
         # people repeat searches while they change the filters
         self.translate = lru_cache(maxsize=1024)(self._translate)
 
@@ -59,10 +61,21 @@ class Translator:
             return text
         if term := look_up(text):
             return term
+        text = self._restore_accents(text)
         if len(text.split()) == 1:
             # phones capitalize the first word, and alone it often becomes a wrong name
             text = text.lower()
         return add_missing_terms(text, self._run_model(text))
+
+    def _restore_accents(self, text: str) -> str:
+        """People often type "mansao", but the model only knows "mansão"."""
+
+        def restore(match: re.Match) -> str:
+            word = match[0]
+            accented = self._accents.get(word.lower(), word)
+            return accented.capitalize() if word[0].isupper() else accented
+
+        return re.sub(r"\w+", restore, text)
 
     def _run_model(self, text: str) -> str:
         ids = np.array([self._tokenizer.encode(text).ids], dtype=np.int64)

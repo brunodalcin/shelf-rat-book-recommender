@@ -3,6 +3,7 @@
 import numpy as np
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES
+from app.glossary import only_words, remove_introduction
 from app.keywords import KeywordSearch
 from app.schemas import Book, Category, Mood
 from app.storage import read_json
@@ -26,6 +27,8 @@ class Recommender:
         self._books = [
             Book(**record, description_pt=portuguese.get(record["isbn13"])) for record in records
         ]
+        names = {name for book in self._books for name in (book.title, *book.authors)}
+        self._names = f" {' | '.join(only_words(name) for name in names)} "
         self._categories = np.array([record["category"] for record in records])
         # books without a year never pass the year filter
         self._years = np.array([book.published_year or 0 for book in self._books])
@@ -38,6 +41,14 @@ class Recommender:
             for name, load_model in VECTOR_FILES.items()
         ]
         self._keywords = KeywordSearch(ASSETS_DIR / "keywords.npz")
+
+    def find_name(self, request: str) -> str | None:
+        """The author or title in requests such as "harry potter" or "livros do stephen king".
+
+        Names must not be translated. One word is not enough: "cobra" is also part of a title.
+        """
+        name = only_words(remove_introduction(request))
+        return name if " " in name and f" {name} " in self._names else None
 
     def _score(self, query: str) -> np.ndarray:
         """Add up three searches: two models that make different mistakes, plus keywords."""

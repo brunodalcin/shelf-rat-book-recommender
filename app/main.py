@@ -3,6 +3,7 @@
 import os
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock, Semaphore
 
 from fastapi import FastAPI
 
@@ -18,16 +19,24 @@ app = FastAPI(
 )
 
 
-@lru_cache(maxsize=1)
+# without it, simultaneous first requests load one copy of the models each and run out of memory
+loading = Lock()
+# each search needs up to 150 MB while it runs, and the server has 2 GB
+searching = Semaphore(4)
+load_recommender = lru_cache(maxsize=1)(Recommender)
+load_translator = lru_cache(maxsize=1)(Translator)
+
+
 def get_recommender() -> Recommender:
-    """Load the model and the books once, on the first request."""
-    return Recommender()
+    """Load the models and the books once, on the first request."""
+    with loading:
+        return load_recommender()
 
 
-@lru_cache(maxsize=1)
 def get_translator() -> Translator:
     """Load the translator only if someone writes in Portuguese."""
-    return Translator()
+    with loading:
+        return load_translator()
 
 
 @app.get("/api/health")
@@ -38,11 +47,13 @@ def health() -> dict[str, str]:
 @app.post("/api/recommendations")
 def recommend(request: RecommendationRequest) -> RecommendationResponse:
     query = request.query
-    if request.language == Language.portuguese:
-        query = get_translator().translate(query)
-    books = get_recommender().recommend(
-        query, request.mood, request.category, request.min_year, request.limit
-    )
+    recommender = get_recommender()
+    with searching:
+        if request.language == Language.portuguese:
+            query = recommender.find_name(query) or get_translator().translate(query)
+        books = recommender.recommend(
+            query, request.mood, request.category, request.min_year, request.limit
+        )
     return RecommendationResponse(books=books)
 
 

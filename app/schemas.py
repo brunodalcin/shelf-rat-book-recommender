@@ -34,8 +34,9 @@ class Language(StrEnum):
 class RecommendationRequest(BaseModel):
     query: Annotated[
         str,
-        BeforeValidator(drop_invalid_unicode),
+        # first, so that the spaces are removed before counting the letters
         StringConstraints(strip_whitespace=True, min_length=3, max_length=500),
+        BeforeValidator(drop_invalid_unicode),
     ]
     language: Language = Language.english
     mood: Mood | None = None

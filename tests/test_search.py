@@ -3,7 +3,7 @@ import pytest
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES
 from app.glossary import add_missing_terms
-from app.keywords import KeywordSearch, build_keywords
+from app.keywords import KeywordSearch, build_keywords, split_words
 from app.recommender import standardize
 from app.storage import read_json
 from app.translator import Translator, is_english
@@ -42,6 +42,18 @@ def test_adds_terms_that_the_translator_lost(translator):
     assert add_missing_terms("um dragão", "a 1970") == "a 1970 dragon"
     long_request = "um dragão que protege a última cidade do mundo"
     assert add_missing_terms(long_request, "a 1970") == "a 1970"
+
+
+def test_understands_words_without_accents(translator):
+    assert translator.translate("mansao") == translator.translate("mansão")
+    assert "sister" in translator.translate("duas irmas").lower()
+
+
+@pytest.mark.parametrize(
+    "words", ["horse horses", "recipe recipes", "bee bees", "story stories", "witch witches"]
+)
+def test_plurals_match_the_singular(words):
+    assert len(set(split_words(words))) == 1
 
 
 def test_translates_the_longest_request(translator):

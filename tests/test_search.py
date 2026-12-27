@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES
+from app.glossary import add_missing_terms
 from app.keywords import KeywordSearch, build_keywords
 from app.recommender import standardize
 from app.storage import read_json
@@ -24,6 +25,23 @@ def test_keeps_requests_already_in_english(translator):
     request = "How to manage money and get out of debt"
     assert translator.translate(request) == request
     assert not is_english("Um livro como The Lord of the Rings")
+
+
+@pytest.mark.parametrize("request_text", ["robôs", "Robos", "livro sobre robôs", "Livros de robôs."])
+def test_single_terms_come_from_the_glossary(translator, request_text):
+    assert translator.translate(request_text) == "robots"
+
+
+def test_a_single_word_may_be_capitalized(translator):
+    assert "forest" in translator.translate("Floresta").lower()
+
+
+def test_adds_terms_that_the_translator_lost(translator):
+    assert "holocaust" in translator.translate("sobreviventes do holocausto").lower()
+    assert add_missing_terms("um dragão", "a dragon") == "a dragon"
+    assert add_missing_terms("um dragão", "a 1970") == "a 1970 dragon"
+    long_request = "um dragão que protege a última cidade do mundo"
+    assert add_missing_terms(long_request, "a 1970") == "a 1970"
 
 
 def test_translates_the_longest_request(translator):

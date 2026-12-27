@@ -49,6 +49,7 @@ flowchart LR
 
 - **None of them is a chat LLM.** Two turn text into vectors and one only translates. The models are int8 ONNX files in `app/assets/`.
 - **Ahead of time:** the vectors and keywords of all the books. **During the search:** only the request is translated and turned into vectors.
+- **Short requests in Portuguese:** the translator gets some common words wrong without context ("robôs", "dinossauros", "receitas"). `app/glossary.py` translates requests with one of these words and adds the ones that a sentence of up to six words lost. In 24 new phrases written after the list, the results shared with the same search in English went from 60% to 80%.
 - **Descriptions in Portuguese:** translated once by Claude agents (Sonnet, and Haiku for about a fifth of them) and saved in `descriptions_pt.json.gz`. The site only reads the file, and the search still uses the English texts.
 - **Same scale:** each score is standardized before the sum, so that no search counts more than the others.
 

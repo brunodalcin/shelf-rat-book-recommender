@@ -45,11 +45,11 @@ flowchart LR
 | [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) | 23 MB | Search by meaning |
 | [bge-small-en-v1.5](https://huggingface.co/Xenova/bge-small-en-v1.5) | 34 MB | Search by meaning, with different mistakes from the first model |
 | BM25 | 2 MB | Search by shared words, no model |
-| [opus-mt-ROMANCE-en](https://huggingface.co/Xenova/opus-mt-ROMANCE-en) | 113 MB | Portuguese to English |
+| [opus-mt-ROMANCE-en](https://huggingface.co/Xenova/opus-mt-ROMANCE-en) | 82 MB | Portuguese to English |
 
 - **None of them is a chat LLM.** Two turn text into vectors and one only translates. The models are int8 ONNX files in `app/assets/`.
 - **Ahead of time:** the vectors and keywords of all the books. **During the search:** only the request is translated and turned into vectors.
-- **Descriptions in Portuguese:** translated once by Claude agents (Sonnet, and Haiku for about a fifth of them) and saved in `descriptions_pt.json`. The site only reads the file, and the search still uses the English texts.
+- **Descriptions in Portuguese:** translated once by Claude agents (Sonnet, and Haiku for about a fifth of them) and saved in `descriptions_pt.json.gz`. The site only reads the file, and the search still uses the English texts.
 - **Same scale:** each score is standardized before the sum, so that no search counts more than the others.
 
 The mix was chosen with 112 random books and one request written for each, without the title. The right book came up in the first five results this often:

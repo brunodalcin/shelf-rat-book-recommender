@@ -15,9 +15,10 @@ import json
 import re
 
 from app.embedder import ASSETS_DIR
+from app.storage import read_json, write_json
 from scripts.build_index import DATA_DIR
 
-OUTPUT = ASSETS_DIR / "descriptions_pt.json"
+OUTPUT = ASSETS_DIR / "descriptions_pt.json.gz"
 WORK_DIR = DATA_DIR / "translations"
 TODO_DIR = WORK_DIR / "todo"
 DONE_DIR = WORK_DIR / "done"
@@ -60,11 +61,11 @@ CREDIT = re.compile(
 
 
 def load_books() -> list[dict]:
-    return json.loads((ASSETS_DIR / "books.json").read_text(encoding="utf-8"))
+    return read_json(ASSETS_DIR / "books.json.gz")
 
 
 def load_translations() -> dict[str, str]:
-    return json.loads(OUTPUT.read_text(encoding="utf-8")) if OUTPUT.exists() else {}
+    return read_json(OUTPUT) if OUTPUT.exists() else {}
 
 
 def split() -> None:
@@ -138,9 +139,7 @@ def collect() -> None:
 
     current = [book["isbn13"] for book in load_books()]
     translations = {isbn13: translations[isbn13] for isbn13 in current if isbn13 in translations}
-    OUTPUT.write_text(
-        json.dumps(translations, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-    )
+    write_json(OUTPUT, translations)
     print("\n".join(problems[:60]))
     print(f"Accepted {accepted}, problems {len(problems)}, translated {len(translations)} of {len(current)}")
 

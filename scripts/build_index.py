@@ -3,7 +3,6 @@
 Run from the project root: python -m scripts.build_index
 """
 
-import json
 import os
 import re
 from pathlib import Path
@@ -14,6 +13,7 @@ import pandas as pd
 from app.embedder import ASSETS_DIR, VECTOR_FILES, load_minilm
 from app.keywords import build_keywords
 from app.schemas import Mood
+from app.storage import write_json
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 CLASSIC_BOOKS = DATA_DIR / "books_w_emotions.csv"  # made by the notebooks
@@ -87,9 +87,7 @@ def main() -> None:
     records = [to_record(row) for row in books.itertuples(index=False)]
     texts = [to_text(record) for record in records]
 
-    (ASSETS_DIR / "books.json").write_text(
-        json.dumps(records, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-    )
+    write_json(ASSETS_DIR / "books.json.gz", records)
     for name, load_model in VECTOR_FILES.items():
         np.save(ASSETS_DIR / name, embed_all(texts, load_model))
     build_keywords(texts, ASSETS_DIR / "keywords.npz")

@@ -1,11 +1,10 @@
-import json
-
 import pytest
 from fastapi.testclient import TestClient
 
 from app.embedder import ASSETS_DIR
 from app.main import app
 from app.schemas import Category, Mood
+from app.storage import read_json
 
 client = TestClient(app)
 
@@ -78,7 +77,7 @@ def test_accepts_broken_unicode():
 
 
 def test_home_page_shows_the_catalog_size():
-    count = len(json.loads((ASSETS_DIR / "books.json").read_text(encoding="utf-8")))
+    count = len(read_json(ASSETS_DIR / "books.json.gz"))
     assert f'id="book-count">{round(count, -2):,}<' in client.get("/").text
 
 

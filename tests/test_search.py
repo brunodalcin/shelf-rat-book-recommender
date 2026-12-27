@@ -1,11 +1,10 @@
-import json
-
 import numpy as np
 import pytest
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES
 from app.keywords import KeywordSearch, build_keywords
 from app.recommender import standardize
+from app.storage import read_json
 from app.translator import Translator, is_english
 
 
@@ -44,6 +43,6 @@ def test_standardize_accepts_a_search_that_found_nothing():
 
 
 def test_search_files_cover_the_whole_catalog():
-    count = len(json.loads((ASSETS_DIR / "books.json").read_text(encoding="utf-8")))
+    count = len(read_json(ASSETS_DIR / "books.json.gz"))
     assert all(len(np.load(ASSETS_DIR / name)) == count for name in VECTOR_FILES)
     assert len(KeywordSearch(ASSETS_DIR / "keywords.npz").score("book")) == count

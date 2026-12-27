@@ -1,12 +1,11 @@
 """Finds the books closest to a request, by meaning and by the words they share."""
 
-import json
-
 import numpy as np
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES
 from app.keywords import KeywordSearch
 from app.schemas import Book, Category, Mood
+from app.storage import read_json
 
 # only books that already match the request compete on mood
 MOOD_CANDIDATES = 50
@@ -22,8 +21,8 @@ def standardize(scores: np.ndarray) -> np.ndarray:
 
 class Recommender:
     def __init__(self):
-        records = json.loads((ASSETS_DIR / "books.json").read_text(encoding="utf-8"))
-        portuguese = json.loads((ASSETS_DIR / "descriptions_pt.json").read_text(encoding="utf-8"))
+        records = read_json(ASSETS_DIR / "books.json.gz")
+        portuguese = read_json(ASSETS_DIR / "descriptions_pt.json.gz")
         self._books = [
             Book(**record, description_pt=portuguese.get(record["isbn13"])) for record in records
         ]

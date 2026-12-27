@@ -3,7 +3,6 @@
 Run from the project root: python -m scripts.build_index
 """
 
-import json
 import os
 import re
 from pathlib import Path
@@ -11,9 +10,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from app.embedder import Embedder
-from app.recommender import ASSETS_DIR
+from app.embedder import ASSETS_DIR, VECTOR_FILES, load_minilm
+from app.keywords import build_keywords
 from app.schemas import Mood
+from app.storage import write_json
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 CLASSIC_BOOKS = DATA_DIR / "books_w_emotions.csv"  # made by the notebooks
@@ -46,8 +46,8 @@ def to_text(record: dict) -> str:
     return f"{record['title']} by {', '.join(record['authors'])}. {record['description']}"
 
 
-def embed_all(texts: list[str]) -> np.ndarray:
-    embedder = Embedder(threads=max(1, (os.cpu_count() or 2) // 2))
+def embed_all(texts: list[str], load_model=load_minilm) -> np.ndarray:
+    embedder = load_model(threads=max(1, (os.cpu_count() or 2) // 2))
     # similar lengths together means less padding and less work
     order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
     vectors = np.empty((len(texts), 384), dtype=np.float16)
@@ -85,12 +85,12 @@ def main() -> None:
     books = load_books()
 
     records = [to_record(row) for row in books.itertuples(index=False)]
-    vectors = embed_all([to_text(record) for record in records])
+    texts = [to_text(record) for record in records]
 
-    (ASSETS_DIR / "books.json").write_text(
-        json.dumps(records, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-    )
-    np.save(ASSETS_DIR / "embeddings.npy", vectors)
+    write_json(ASSETS_DIR / "books.json.gz", records)
+    for name, load_model in VECTOR_FILES.items():
+        np.save(ASSETS_DIR / name, embed_all(texts, load_model))
+    build_keywords(texts, ASSETS_DIR / "keywords.npz")
     show_book_count(len(records))
     print(f"Indexed {len(records)} books")
 

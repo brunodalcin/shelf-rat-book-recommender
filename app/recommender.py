@@ -1,24 +1,31 @@
-"""Finds the books whose descriptions are closest in meaning to a request."""
-
-import json
-from pathlib import Path
+"""Finds the books closest to a request, by meaning and by the words they share."""
 
 import numpy as np
 
-from app.embedder import Embedder
+from app.embedder import ASSETS_DIR, VECTOR_FILES
+from app.keywords import KeywordSearch
 from app.schemas import Book, Category, Mood
-
-ASSETS_DIR = Path(__file__).parent / "assets"
+from app.storage import read_json
 
 # only books that already match the request compete on mood
 MOOD_CANDIDATES = 50
-MOOD_WEIGHT = 0.2
+# moods go from 0 to 1, while the scores of the best matches are several points apart
+MOOD_WEIGHT = 10
+
+
+def standardize(scores: np.ndarray) -> np.ndarray:
+    """Put scores on the same scale, so that each search has the same say."""
+    spread = scores.std()
+    return (scores - scores.mean()) / spread if spread else np.zeros_like(scores)
 
 
 class Recommender:
     def __init__(self):
-        records = json.loads((ASSETS_DIR / "books.json").read_text(encoding="utf-8"))
-        self._books = [Book.model_validate(record) for record in records]
+        records = read_json(ASSETS_DIR / "books.json.gz")
+        portuguese = read_json(ASSETS_DIR / "descriptions_pt.json.gz")
+        self._books = [
+            Book(**record, description_pt=portuguese.get(record["isbn13"])) for record in records
+        ]
         self._categories = np.array([record["category"] for record in records])
         # books without a year never pass the year filter
         self._years = np.array([book.published_year or 0 for book in self._books])
@@ -26,8 +33,17 @@ class Recommender:
             mood: np.array([record["moods"][mood] for record in records], dtype=np.float32)
             for mood in Mood
         }
-        self._vectors = np.load(ASSETS_DIR / "embeddings.npy").astype(np.float32)
-        self._embedder = Embedder()
+        self._searches = [
+            (load_model(), np.load(ASSETS_DIR / name).astype(np.float32))
+            for name, load_model in VECTOR_FILES.items()
+        ]
+        self._keywords = KeywordSearch(ASSETS_DIR / "keywords.npz")
+
+    def _score(self, query: str) -> np.ndarray:
+        """Add up three searches: two models that make different mistakes, plus keywords."""
+        scores = [vectors @ model.embed_query(query) for model, vectors in self._searches]
+        scores.append(self._keywords.score(query))
+        return sum(standardize(score) for score in scores)
 
     def recommend(
         self,
@@ -37,7 +53,7 @@ class Recommender:
         min_year: int | None = None,
         limit: int = 5,
     ) -> list[Book]:
-        scores = self._vectors @ self._embedder.embed([query])[0]
+        scores = self._score(query)
         allowed = np.ones(len(self._books), dtype=bool)
         if category:
             allowed &= self._categories == category

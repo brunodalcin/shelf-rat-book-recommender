@@ -7,7 +7,8 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from app.recommender import Recommender
-from app.schemas import RecommendationRequest, RecommendationResponse
+from app.schemas import Language, RecommendationRequest, RecommendationResponse
+from app.translator import Translator
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 
@@ -23,6 +24,12 @@ def get_recommender() -> Recommender:
     return Recommender()
 
 
+@lru_cache(maxsize=1)
+def get_translator() -> Translator:
+    """Load the translator only if someone writes in Portuguese."""
+    return Translator()
+
+
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -30,8 +37,11 @@ def health() -> dict[str, str]:
 
 @app.post("/api/recommendations")
 def recommend(request: RecommendationRequest) -> RecommendationResponse:
+    query = request.query
+    if request.language == Language.portuguese:
+        query = get_translator().translate(query)
     books = get_recommender().recommend(
-        request.query, request.mood, request.category, request.min_year, request.limit
+        query, request.mood, request.category, request.min_year, request.limit
     )
     return RecommendationResponse(books=books)
 

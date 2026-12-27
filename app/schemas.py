@@ -26,12 +26,18 @@ class Category(StrEnum):
     childrens_nonfiction = "Children's Nonfiction"
 
 
+class Language(StrEnum):
+    english = "en"
+    portuguese = "pt"
+
+
 class RecommendationRequest(BaseModel):
     query: Annotated[
         str,
         BeforeValidator(drop_invalid_unicode),
         StringConstraints(strip_whitespace=True, min_length=3, max_length=500),
     ]
+    language: Language = Language.english
     mood: Mood | None = None
     category: Category | None = None
     min_year: int | None = Field(default=None, ge=1800, le=2100)
@@ -43,6 +49,7 @@ class Book(BaseModel):
     title: str
     authors: list[str]
     description: str
+    description_pt: str | None = None
     category: str
     thumbnail: str | None
     published_year: int | None

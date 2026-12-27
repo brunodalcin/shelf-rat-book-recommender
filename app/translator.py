@@ -8,6 +8,7 @@ import onnxruntime as ort
 from tokenizers import Tokenizer
 
 from app.embedder import ASSETS_DIR
+from app.glossary import add_missing_terms, look_up
 
 MODEL_DIR = ASSETS_DIR / "translator"
 LAYERS = 6
@@ -56,7 +57,14 @@ class Translator:
     def _translate(self, text: str) -> str:
         if is_english(text):
             return text
+        if term := look_up(text):
+            return term
+        if len(text.split()) == 1:
+            # phones capitalize the first word, and alone it often becomes a wrong name
+            text = text.lower()
+        return add_missing_terms(text, self._run_model(text))
 
+    def _run_model(self, text: str) -> str:
         ids = np.array([self._tokenizer.encode(text).ids], dtype=np.int64)
         mask = np.ones_like(ids)
         encoded = self._encoder.run(None, {"input_ids": ids, "attention_mask": mask})[0]

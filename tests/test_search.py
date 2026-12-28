@@ -3,7 +3,7 @@ import pytest
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES
 from app.glossary import add_missing_terms
-from app.keywords import KeywordSearch, build_keywords, split_words
+from app.keywords import KeywordSearch, build_keywords, split_portuguese_words, split_words
 from app.recommender import standardize
 from app.storage import read_json
 from app.translator import Translator, is_english
@@ -56,6 +56,13 @@ def test_plurals_match_the_singular(words):
     assert len(set(split_words(words))) == 1
 
 
+@pytest.mark.parametrize(
+    "words", ["dragão dragões", "animal animais", "flor flores", "acorda acordado", "mansão mansao"]
+)
+def test_portuguese_words_match_their_other_forms(words):
+    assert len(set(split_portuguese_words(words))) == 1
+
+
 def test_translates_the_longest_request(translator):
     assert translator.translate("livro " * 83)
 
@@ -75,4 +82,5 @@ def test_standardize_accepts_a_search_that_found_nothing():
 def test_search_files_cover_the_whole_catalog():
     count = len(read_json(ASSETS_DIR / "books.json.gz"))
     assert all(len(np.load(ASSETS_DIR / name)) == count for name in VECTOR_FILES)
-    assert len(KeywordSearch(ASSETS_DIR / "keywords.npz").score("book")) == count
+    for name in ("keywords.npz", "keywords_pt.npz"):
+        assert len(KeywordSearch(ASSETS_DIR / name).score("book")) == count

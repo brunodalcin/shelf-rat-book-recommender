@@ -21,7 +21,9 @@ This is a study project about **semantic search** and the retrieval side of **RA
 | `frontend/` | The site (HTML, CSS and JavaScript) |
 | `scripts/update_catalog.py` | Adds recent books from Open Library |
 | `scripts/build_index.py` | Rebuilds `app/assets/` from the CSVs in `data/` |
+| `scripts/evaluate.py` | Measures how often the search finds the right book, and its speed |
 | `scripts/translate_descriptions.py` | Prepares the descriptions for translation and checks the results |
+| `evals/` | Requests used by the evaluation |
 | `notebooks/` | Data exploration |
 | `data/` | Datasets, not versioned |
 | `tests/` | API, search and catalog tests |
@@ -36,6 +38,7 @@ flowchart LR
     en --> minilm[all-MiniLM-L6-v2]
     en --> bge[bge-small-en-v1.5]
     en --> bm25[BM25 keywords]
+    pt --> bm25
     minilm & bge & bm25 --> sum[Sum of the three scores]
     sum --> filters[Category, year and mood] --> books[Five books]
 ```
@@ -44,7 +47,7 @@ flowchart LR
 |---|---|---|
 | [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) | 23 MB | Search by meaning |
 | [bge-small-en-v1.5](https://huggingface.co/Xenova/bge-small-en-v1.5) | 34 MB | Search by meaning, with different mistakes from the first model |
-| BM25 | 2 MB | Search by shared words, no model |
+| BM25 | 5 MB | Search by shared words, no model, in the English and the Portuguese descriptions |
 | [opus-mt-ROMANCE-en](https://huggingface.co/Xenova/opus-mt-ROMANCE-en) | 82 MB | Portuguese to English |
 
 - **None of them is a chat LLM.** Two turn text into vectors and one only translates. The models are int8 ONNX files in `app/assets/`.
@@ -52,10 +55,10 @@ flowchart LR
 - **Short requests in Portuguese:** the translator gets some common words wrong without context ("robôs", "dinossauros", "receitas"). `app/glossary.py` translates requests with one of these words and adds the ones that a sentence of up to six words lost. In 24 new phrases written after the list, the results shared with the same search in English went from 60% to 80%.
 - **Accents and names:** words typed without accents ("mansao") get them back from a list made from the translated descriptions, and author names and titles ("Harry Potter") are not translated.
 - **Memory:** the models load once, and only four searches run at the same time, so that many simultaneous visitors fit in the 2 GB of the server.
-- **Descriptions in Portuguese:** translated once by Claude agents (Sonnet, and Haiku for about a fifth of them) and saved in `descriptions_pt.json.gz`. The site only reads the file, and the search still uses the English texts.
+- **Descriptions in Portuguese:** translated once by Claude agents (Sonnet, and Haiku for about a fifth of them) and saved in `descriptions_pt.json.gz`. The two models search the English texts, and the keywords search both languages.
 - **Same scale:** each score is standardized before the sum, so that no search counts more than the others.
 
-The mix was chosen with 112 random books and one request written for each, without the title. The right book came up in the first five results this often:
+The first mix was chosen with 112 random books and one request written for each, without the title. The right book came up in the first five results this often:
 
 | Search | English | Portuguese |
 |---|---|---|
@@ -63,6 +66,29 @@ The mix was chosen with 112 random books and one request written for each, witho
 | Mix, with the translator for Portuguese | 60% | 59% |
 
 Multilingual models (multilingual-e5-small, granite-embedding-97m and paraphrase-multilingual-MiniLM) would make the translator unnecessary, but they found fewer books than the translator with the English models. A reranker found a few more books, but added more than a second to each search.
+
+### Second round: Portuguese requests
+
+A larger evaluation has 399 random books, each with a request in English and the same one in Portuguese, written by AI agents that were told not to use the title, author or character names. 200 books (`dev`) served to compare ideas, and the other 199 (`test`) only to measure the result:
+
+| Requests in Portuguese (`test`) | Before | After |
+|---|---|---|
+| Right book in first place | 68.3% | 76.4% |
+| Right book in the first five | 83.9% | 89.4% |
+| Median time of a search | 558 ms | 302 ms |
+| 95th percentile | 732 ms | 394 ms |
+
+The times are from one laptop CPU, with one search at a time. English did not change: 91.9% in the first five, in about 17 ms.
+
+- **Keywords in Portuguese:** the original request also searches the translated descriptions, which makes up for translation mistakes ("astronauta" became "sundial").
+- **Faster translator:** it converted its whole vocabulary from int8 to decimals again for every word it wrote. Now it does so once, when loading. In a check with 20 requests, the translations were identical.
+- **Tried and left out:** other weights for the scores, one vector per part of the description, and a linear layer trained with 2,400 requests for 1,200 other books. The last one helped each model alone, but added at most about 1 point to the mix.
+
+These numbers can't be compared with the table above, which used other requests. To repeat the evaluation:
+
+```powershell
+.\venv\Scripts\python.exe -m scripts.evaluate test
+```
 
 ## Run locally
 

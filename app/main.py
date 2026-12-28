@@ -46,13 +46,15 @@ def health() -> dict[str, str]:
 
 @app.post("/api/recommendations")
 def recommend(request: RecommendationRequest) -> RecommendationResponse:
-    query = request.query
+    query, original = request.query, None
     recommender = get_recommender()
     with searching:
         if request.language == Language.portuguese:
             query = recommender.find_name(query) or get_translator().translate(query)
+            # names and requests already in English have nothing to search in Portuguese
+            original = request.query if query != request.query else None
         books = recommender.recommend(
-            query, request.mood, request.category, request.min_year, request.limit
+            query, request.mood, request.category, request.min_year, request.limit, original
         )
     return RecommendationResponse(books=books)
 

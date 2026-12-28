@@ -39,6 +39,10 @@ class Translator:
     def __init__(self):
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
+        # convert the vocabulary to decimals once, when loading, and not again for every word
+        options.add_session_config_entry("session.disable_quant_qdq", "1")
+        # keep one copy of it in memory instead of two
+        options.add_session_config_entry("session.disable_prepacking", "1")
         self._encoder, self._decoder = (
             ort.InferenceSession(
                 str(MODEL_DIR / f"{part}.onnx"), options, providers=["CPUExecutionProvider"]

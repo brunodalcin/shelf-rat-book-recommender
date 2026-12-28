@@ -11,14 +11,15 @@ import numpy as np
 import pandas as pd
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES, load_minilm
-from app.keywords import build_keywords
+from app.keywords import build_keywords, split_portuguese_words
 from app.schemas import Mood
-from app.storage import write_json
+from app.storage import read_json, write_json
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 CLASSIC_BOOKS = DATA_DIR / "books_w_emotions.csv"  # made by the notebooks
 RECENT_BOOKS = DATA_DIR / "recent_books.csv"  # made by update_catalog
 HOME_PAGE = Path(__file__).parent.parent / "frontend" / "index.html"
+TRANSLATIONS = ASSETS_DIR / "descriptions_pt.json.gz"
 BATCH_SIZE = 32
 
 
@@ -57,6 +58,16 @@ def embed_all(texts: list[str], load_model=load_minilm) -> np.ndarray:
     return vectors
 
 
+def build_portuguese_keywords(records: list[dict]) -> None:
+    """Books not translated yet keep the English text, so that names still match."""
+    translations = read_json(TRANSLATIONS) if TRANSLATIONS.exists() else {}
+    texts = [
+        to_text({**record, "description": translations.get(record["isbn13"], record["description"])})
+        for record in records
+    ]
+    build_keywords(texts, ASSETS_DIR / "keywords_pt.npz", split_portuguese_words)
+
+
 def load_books() -> pd.DataFrame:
     # the classics have the year of the edition, the recent books the year of the first one
     sources = [path for path in (CLASSIC_BOOKS, RECENT_BOOKS) if path.exists()]
@@ -91,6 +102,7 @@ def main() -> None:
     for name, load_model in VECTOR_FILES.items():
         np.save(ASSETS_DIR / name, embed_all(texts, load_model))
     build_keywords(texts, ASSETS_DIR / "keywords.npz")
+    build_portuguese_keywords(records)
     show_book_count(len(records))
     print(f"Indexed {len(records)} books")
 

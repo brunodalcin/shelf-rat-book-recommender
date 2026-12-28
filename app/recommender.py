@@ -4,7 +4,7 @@ import numpy as np
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES
 from app.glossary import only_words, remove_introduction
-from app.keywords import KeywordSearch
+from app.keywords import KeywordSearch, split_portuguese_words
 from app.schemas import Book, Category, Mood
 from app.storage import read_json
 
@@ -41,6 +41,9 @@ class Recommender:
             for name, load_model in VECTOR_FILES.items()
         ]
         self._keywords = KeywordSearch(ASSETS_DIR / "keywords.npz")
+        self._portuguese_keywords = KeywordSearch(
+            ASSETS_DIR / "keywords_pt.npz", split_portuguese_words
+        )
 
     def find_name(self, request: str) -> str | None:
         """The author or title in requests such as "harry potter" or "livros do stephen king".
@@ -50,11 +53,18 @@ class Recommender:
         name = only_words(remove_introduction(request))
         return name if " " in name and f" {name} " in self._names else None
 
-    def _score(self, query: str) -> np.ndarray:
-        """Add up three searches: two models that make different mistakes, plus keywords."""
+    def _score(self, query: str, portuguese: str | None = None) -> np.ndarray:
+        """Add up three searches: two models that make different mistakes, plus keywords.
+
+        portuguese: the request before the translation. Its words are searched in the Portuguese
+        descriptions, which makes up for what the translator gets wrong.
+        """
         scores = [vectors @ model.embed_query(query) for model, vectors in self._searches]
-        scores.append(self._keywords.score(query))
-        return sum(standardize(score) for score in scores)
+        keywords = standardize(self._keywords.score(query))
+        if portuguese:
+            # half each, so that keywords still count as one search
+            keywords = (keywords + standardize(self._portuguese_keywords.score(portuguese))) / 2
+        return sum(standardize(score) for score in scores) + keywords
 
     def recommend(
         self,
@@ -63,8 +73,9 @@ class Recommender:
         category: Category | None = None,
         min_year: int | None = None,
         limit: int = 5,
+        portuguese: str | None = None,
     ) -> list[Book]:
-        scores = self._score(query)
+        scores = self._score(query, portuguese)
         allowed = np.ones(len(self._books), dtype=bool)
         if category:
             allowed &= self._categories == category

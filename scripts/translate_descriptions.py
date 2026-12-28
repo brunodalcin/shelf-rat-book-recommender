@@ -18,9 +18,9 @@ from collections import Counter, defaultdict
 from app.embedder import ASSETS_DIR
 from app.glossary import simplify
 from app.storage import read_json, write_json
-from scripts.build_index import DATA_DIR
+from scripts.build_index import DATA_DIR, TRANSLATIONS, build_portuguese_keywords
 
-OUTPUT = ASSETS_DIR / "descriptions_pt.json.gz"
+OUTPUT = TRANSLATIONS
 ACCENTS = ASSETS_DIR / "accents_pt.json.gz"
 WORK_DIR = DATA_DIR / "translations"
 TODO_DIR = WORK_DIR / "todo"
@@ -159,6 +159,7 @@ def collect() -> None:
     translations = {isbn13: translations[isbn13] for isbn13 in current if isbn13 in translations}
     write_json(OUTPUT, translations)
     write_json(ACCENTS, find_accents(list(translations.values())))
+    build_portuguese_keywords(load_books())
     print("\n".join(problems[:60]))
     print(f"Accepted {accepted}, problems {len(problems)}, translated {len(translations)} of {len(current)}")
 

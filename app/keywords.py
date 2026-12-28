@@ -2,9 +2,12 @@
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+
+from app.glossary import simplify
 
 # usual BM25 settings: how fast repeated words stop counting, and how much long texts lose
 SATURATION = 1.2
@@ -12,6 +15,12 @@ LENGTH_PENALTY = 0.75
 STOP_WORDS = set(
     "a an the of and to in is that are for with his her he she it as on by from who about how "
     "what where when my their they be was were or at this i you we".split()
+)
+PORTUGUESE_STOP_WORDS = set(
+    "o a os as um uma uns umas e de da do das dos em na no nas nos para pra pro por pela pelo com "
+    "sem que nao se ao aos sobre como quando onde seu sua seus suas ele ela eles elas eu me meu "
+    "minha mais mas ou ser foi sao esta isso esse essa este livro livros historia quero queria "
+    "procuro algum alguma tem tipo".split()
 )
 
 
@@ -30,9 +39,31 @@ def split_words(text: str) -> list[str]:
     return [remove_ending(word) for word in words if word not in STOP_WORDS]
 
 
-def build_keywords(texts: list[str], path: Path) -> None:
+def remove_portuguese_ending(word: str) -> str:
+    """The same result for 'dragao' and 'dragoes', 'animal' and 'animais', 'acorda' and 'acordado'."""
+    if len(word) > 3:
+        word = re.sub(r"ais$", "al", word)
+        word = re.sub(r"(?<=[rz])es$", "", word)
+        word = re.sub(r"(oes|aes)$", "ao", word)
+        word = re.sub(r"s$", "", word)
+    if len(word) > 4:
+        word = re.sub(r"([aei]ndo|[ai]d[ao]|[aei]r|ou|[ae]m|[aeo])$", "", word)
+    return word
+
+
+def split_portuguese_words(text: str) -> list[str]:
+    """Words without accents, since many people don't type them."""
+    words = re.findall(r"[a-z0-9]+", simplify(text))
+    return [
+        remove_portuguese_ending(word) for word in words if word not in PORTUGUESE_STOP_WORDS
+    ]
+
+
+def build_keywords(
+    texts: list[str], path: Path, split: Callable[[str], list[str]] = split_words
+) -> None:
     """Save the score that each word gives to each book."""
-    counts = [Counter(split_words(text)) for text in texts]
+    counts = [Counter(split(text)) for text in texts]
     lengths = np.array([sum(count.values()) for count in counts])
     penalties = SATURATION * (1 - LENGTH_PENALTY + LENGTH_PENALTY * lengths / lengths.mean())
 
@@ -60,7 +91,9 @@ def build_keywords(texts: list[str], path: Path) -> None:
 
 
 class KeywordSearch:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, split: Callable[[str], list[str]] = split_words):
+        """split: the same function that built the file."""
+        self._split = split
         with np.load(path) as data:
             words = str(data["words"]).split(" ")
             ends = data["ends"].tolist()
@@ -71,7 +104,7 @@ class KeywordSearch:
 
     def score(self, query: str) -> np.ndarray:
         scores = np.zeros(self._total, dtype=np.float32)
-        for word in set(split_words(query)):
+        for word in set(self._split(query)):
             if word in self._ranges:
                 start, end = self._ranges[word]
                 scores[self._books[start:end]] += self._weights[start:end]

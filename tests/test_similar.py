@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from app import main
 from app.main import app
 from app.schemas import Book, Category, Mood
-from app.similar import CitedBooks, same_work
+from app.similar import CitedBooks, find_author, same_work
 from scripts.portuguese_titles import match_books, read_extra_titles
 
 client = TestClient(app)
@@ -113,10 +113,30 @@ def test_finds_the_right_book(recommender, request_text, title, author):
         "something like a fairy tale",
         "I loved the sea and want another adventure",
         "i loved the road, want another book",
+        "autores como Stephen King",
+        "pessoas como Steve Jobs",
+        "gênios como Leonardo da Vinci, mas de hoje",
     ],
 )
 def test_other_requests_are_left_to_the_normal_search(recommender, request_text):
     assert recommender.find_cited(request_text) is None
+
+
+def test_finds_a_book_after_the_name_of_an_author(recommender):
+    request = "autores como Stephen King, algo tipo Garota Exemplar"
+    assert "Gone Girl" in find_titles(recommender, request)[0]
+
+
+@pytest.mark.parametrize(
+    "name, same_name",
+    [
+        ("Sir Arthur Conan Doyle", "Arthur Conan Doyle"),
+        ("Saint Thomas Aquinas", "Thomas Aquinas"),
+        ("Professor J. M. Coetzee", "Coetzee, J. M."),
+    ],
+)
+def test_forms_of_address_are_not_part_of_the_name(name, same_name):
+    assert find_author(name) == find_author(same_name)
 
 
 def test_one_side_of_a_title_is_not_a_book():

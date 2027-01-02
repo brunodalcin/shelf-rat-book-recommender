@@ -17,6 +17,7 @@ Author = tuple[str, str]  # last name and first initial
 ARTICLE = re.compile(r"^(?:the|an?|os?|as|uma?) ")
 INDEFINITE_ARTICLE = re.compile(r"(?:an?|uma?) ")
 SUBTITLE = re.compile(r"\s*(?::|\(|, or,| - )", re.I)
+NAME_PREFIXES = {"sir", "saint", "professor"}
 NAME_SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "phd", "md"}
 
 # what comes before the title
@@ -83,6 +84,8 @@ def find_author(name: str) -> Author | None:
     last, _, first = name.partition(",")
     words = only_words(f"{first} {last}").replace("ph d", "phd").split()
     words = [word for word in words if word not in NAME_SUFFIXES]
+    if len(words) > 1 and words[0] in NAME_PREFIXES:
+        words = words[1:]
     return (words[-1], words[0][0]) if words else None
 
 
@@ -118,6 +121,8 @@ class CitedBooks:
         self._keys = [title_key(main_title(book.title)) for book in books]
         self._authors = [find_authors(book.authors) for book in books]
         self._links = [portuguese.get(book.isbn13, {}).get("links", 0) for book in books]
+        # without the names in other alphabets, which have no words here
+        self._author_names = {only_words(name) for book in books for name in book.authors} - {""}
         self._by_author = defaultdict(list)
         # names as they are written, and without the article
         self._written, self._names = defaultdict(set), defaultdict(set)
@@ -167,6 +172,9 @@ class CitedBooks:
             needs_more = form["weak"] and not ASKS_FOR_MORE.search(request)
             may_be_subject = form["weak"] and not ASKS_FOR_SIMILAR.search(request)
             for name in self._possible_names(request[form.end() :]):
+                # "authors like Stephen King" isn't about the book "Stephen King's Danse Macabre"
+                if only_words(name) in self._author_names:
+                    break
                 if needs_more and " " not in title_key(name):
                     continue
                 if self._is_subject(name, may_be_subject):

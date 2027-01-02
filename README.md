@@ -21,6 +21,7 @@ This is a study project about **semantic search** and the retrieval side of **RA
 | `frontend/` | The site (HTML, CSS and JavaScript) |
 | `scripts/update_catalog.py` | Adds recent books from Open Library |
 | `scripts/build_index.py` | Rebuilds `app/assets/` from the CSVs in `data/` |
+| `scripts/title_corrections.json` | Wrong titles of the sources, with the right one; apply with `python -m scripts.fix_titles` |
 | `scripts/evaluate.py` | Measures how often the search finds the right book, and its speed |
 | `scripts/translate_descriptions.py` | Prepares the descriptions for translation and checks the results |
 | `scripts/portuguese_titles.py` | Finds the Brazilian titles of the books in Wikidata and adds the ones in `titles_pt_extra.json` |

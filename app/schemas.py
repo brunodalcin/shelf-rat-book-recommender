@@ -60,3 +60,7 @@ class Book(BaseModel):
 
 class RecommendationResponse(BaseModel):
     books: list[Book]
+
+
+class AnswerResponse(BaseModel):
+    text: str | None  # None = show only the books

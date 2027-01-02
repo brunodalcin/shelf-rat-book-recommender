@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from app.embedder import ASSETS_DIR, VECTOR_FILES
-from app.glossary import add_missing_terms
+from app.glossary import add_missing_terms, replace_romance
 from app.keywords import KeywordSearch, build_keywords, split_portuguese_words, split_words
 from app.recommender import standardize
 from app.storage import read_json
@@ -42,6 +42,32 @@ def test_adds_terms_that_the_translator_lost(translator):
     assert add_missing_terms("um dragão", "a 1970") == "a 1970 dragon"
     long_request = "um dragão que protege a última cidade do mundo"
     assert add_missing_terms(long_request, "a 1970") == "a 1970"
+
+
+@pytest.mark.parametrize(
+    "request_text, expected",
+    [
+        ("Um romance histórico sobre a guerra", "Um livro histórico sobre a guerra"),
+        ("romances policiais", "livros policiais"),
+        ("livros de romance policial", "livros de livro policial"),
+        ("Romance entre dois rivais", "livro de amor entre dois rivais"),
+        ("um romance proibido", "um livro de amor proibido"),
+        ("fantasia com romance e dragões", "fantasia com amor e dragões"),
+        ("aventura sem romance", "aventura sem amor"),
+        ('algo como "Um Romance Perigoso"', 'algo como "Um Romance Perigoso"'),
+        ("gostei de True Romance", "gostei de True Romance"),
+        ("parecido com Romance da Pedra do Reino", "parecido com Romance da Pedra do Reino"),
+        ("cartas de uma romancista", "cartas de uma romancista"),
+    ],
+)
+def test_romance_is_a_novel_unless_the_request_is_about_love(request_text, expected):
+    assert replace_romance(request_text) == expected
+
+
+def test_translator_understands_romance(translator):
+    translation = translator.translate("Um romance francês sobre um casal jovem dos anos sessenta")
+    assert "book" in translation.lower()
+    assert "expansion" not in translation.lower()
 
 
 def test_understands_words_without_accents(translator):

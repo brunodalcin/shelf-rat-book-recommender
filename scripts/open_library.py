@@ -43,8 +43,8 @@ BAD_TITLE = re.compile(r"^(summary|workbook|study guide)\b|collection set|box(ed
 COMMON_ENGLISH = set("the of and to a in is that for with his her he she it as on by from who".split())
 
 
-def open_url(url: str, timeout: int = 90, **headers: str):
-    request = urllib.request.Request(url, headers=HEADERS | headers)
+def open_url(url: str, timeout: int = 90, data: bytes | None = None, **headers: str):
+    request = urllib.request.Request(url, data, HEADERS | headers)
     return urllib.request.urlopen(request, timeout=timeout)
 
 

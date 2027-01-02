@@ -8,7 +8,7 @@ import onnxruntime as ort
 from tokenizers import Tokenizer
 
 from app.embedder import ASSETS_DIR
-from app.glossary import add_missing_terms, look_up
+from app.glossary import add_missing_terms, look_up, replace_romance
 from app.storage import read_json
 
 MODEL_DIR = ASSETS_DIR / "translator"
@@ -69,7 +69,7 @@ class Translator:
         if len(text.split()) == 1:
             # phones capitalize the first word, and alone it often becomes a wrong name
             text = text.lower()
-        return add_missing_terms(text, self._run_model(text))
+        return add_missing_terms(text, self._run_model(replace_romance(text)))
 
     def _restore_accents(self, text: str) -> str:
         """People often type "mansao", but the model only knows "mansão"."""

@@ -180,3 +180,27 @@ def add_missing_terms(text: str, translation: str) -> str:
         if f" {term} " in words and english[:5] not in found
     ]
     return " ".join([translation, *dict.fromkeys(missing)])
+
+
+# titles stay as they are: in quotes, or with a capital letter in the middle of a sentence
+TITLE = re.compile(r"""(["“][^"”]*["”]|(?<=[\w,] )Romances?\b)""")
+# "fantasia com romance" asks for love, but "livro de romance policial" for a kind of novel
+LOVE = re.compile(
+    r"\b(de|com|sem|tem|tenha) romance(?=\s*(?:$|[.,;:!?)]|(?:e|ou|com|sem|para|pra|em|entre|que|mas)\b))",
+    re.IGNORECASE,
+)
+LOVE_STORY = re.compile(r"\bromance(?= (?:entre|proibido)\b)", re.IGNORECASE)
+NOVEL = re.compile(r"\bromance(s?)\b", re.IGNORECASE)
+
+
+def replace_romance(text: str) -> str:
+    """Write "romance", which the translator turns into "expansion" or "phantom", in other words.
+
+    In Portuguese it is any novel, so it only becomes love when the words around it say so.
+    """
+    parts = TITLE.split(text)
+    for i in range(0, len(parts), 2):  # the odd ones are the titles
+        part = LOVE.sub(r"\1 amor", parts[i])
+        part = LOVE_STORY.sub("livro de amor", part)
+        parts[i] = NOVEL.sub(r"livro\1", part)
+    return "".join(parts)

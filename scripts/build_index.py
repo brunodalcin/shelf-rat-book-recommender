@@ -3,6 +3,7 @@
 Run from the project root: python -m scripts.build_index
 """
 
+import json
 import os
 import re
 from pathlib import Path
@@ -20,6 +21,8 @@ CLASSIC_BOOKS = DATA_DIR / "books_w_emotions.csv"  # made by the notebooks
 RECENT_BOOKS = DATA_DIR / "recent_books.csv"  # made by update_catalog
 HOME_PAGE = Path(__file__).parent.parent / "frontend" / "index.html"
 TRANSLATIONS = ASSETS_DIR / "descriptions_pt.json.gz"
+# titles that the sources got wrong, by ISBN, each one with the page that proves the right title
+TITLE_CORRECTIONS = Path(__file__).parent / "title_corrections.json"
 BATCH_SIZE = 32
 
 
@@ -27,10 +30,16 @@ def optional(value, convert):
     return None if pd.isna(value) else convert(value)
 
 
-def to_record(row) -> dict:
+def load_title_corrections() -> dict[str, str]:
+    corrections = json.loads(TITLE_CORRECTIONS.read_text(encoding="utf-8"))
+    return {isbn13: correction["title"] for isbn13, correction in corrections.items()}
+
+
+def to_record(row, corrections: dict[str, str]) -> dict:
+    isbn13 = str(row.isbn13)
     return {
-        "isbn13": str(row.isbn13),
-        "title": row.title_and_subtitle,
+        "isbn13": isbn13,
+        "title": corrections.get(isbn13, row.title_and_subtitle),
         "authors": [] if pd.isna(row.authors) else row.authors.split(";"),
         "description": row.description,
         "category": row.simple_categories,
@@ -95,7 +104,8 @@ def show_book_count(count: int) -> None:
 def main() -> None:
     books = load_books()
 
-    records = [to_record(row) for row in books.itertuples(index=False)]
+    corrections = load_title_corrections()
+    records = [to_record(row, corrections) for row in books.itertuples(index=False)]
     texts = [to_text(record) for record in records]
 
     write_json(ASSETS_DIR / "books.json.gz", records)

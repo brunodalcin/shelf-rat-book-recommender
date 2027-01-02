@@ -1,8 +1,10 @@
 import io
 import json
 import runpy
+import sys
 import traceback
 import urllib.error
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -12,6 +14,7 @@ from app import llm
 from deploy import modal_app
 from scripts import evaluate_answers
 
+GOOD = {"text": "Oi", "done_reason": "stop", "stats": {}}
 URL, KEY, SECRET = "https://private-address.example", "wk-private", "ws-private"
 
 
@@ -103,7 +106,7 @@ class FakeModel:
 
 def serve(monkeypatch, result=None) -> tuple[TestClient, FakeModel, dict]:
     """The web function without Modal. Modal itself refuses the requests without a key."""
-    model, usage = FakeModel(result or {"text": "Oi", "done_reason": "stop"}), {}
+    model, usage = FakeModel(result or GOOD), {}
     monkeypatch.setattr(modal_app, "Model", model)
     monkeypatch.setattr(modal_app, "usage", usage)
     web = FastAPI()
@@ -150,6 +153,144 @@ def test_a_model_failure_stops_the_gpu(monkeypatch, failure):
     assert model.cancelled
 
 
+class FakeLangfuse:
+    """Keeps all that would be sent to Langfuse. Fails in the chosen step."""
+
+    def __init__(self, fails=None):
+        self.fails, self.sent, self.ended = fails, [], 0
+
+    def step(self, name, values):
+        if self.fails == name:
+            raise RuntimeError("marker")
+        self.sent.append(values)
+
+    def __call__(self, **options):
+        self.step("client", options)
+        return self
+
+    def start_observation(self, **fields):
+        self.step("start", fields)
+        return self
+
+    def update(self, **fields):
+        self.step("update", fields)
+
+    def end(self):
+        self.step("end", {})
+        self.ended += 1
+
+
+def use_langfuse(monkeypatch, fails=None) -> FakeLangfuse:
+    langfuse = FakeLangfuse(fails)
+    module = None if fails == "import" else SimpleNamespace(Langfuse=langfuse)
+    monkeypatch.setitem(sys.modules, "langfuse", module)
+    return langfuse
+
+
+STATS = {
+    "prompt_eval_count": 900,
+    "eval_count": 80,
+    "load_duration": 1_500_000_000,
+    "total_duration": 4_000_000_000,
+}
+BODY = {"system": "marker rules", "user": "marker question"}
+
+
+@pytest.mark.parametrize(
+    ("result", "status", "sent"),
+    [
+        (
+            {"text": "marker", "done_reason": "stop", "stats": STATS},
+            200,
+            {
+                "usage_details": {"input": 900, "output": 80},
+                "metadata": {"load_s": 1.5, "generate_s": 2.5, "done_reason": "stop"},
+            },
+        ),
+        (
+            {"text": "marker", "done_reason": "length", "stats": {"eval_count": 400}},
+            200,
+            {
+                "usage_details": {"output": 400},
+                "metadata": {"done_reason": "length"},
+                "level": "WARNING",
+            },
+        ),
+        (
+            RuntimeError("marker"),
+            502,
+            {
+                "usage_details": {},
+                "metadata": {},
+                "level": "ERROR",
+                "status_message": "RuntimeError",
+            },
+        ),
+    ],
+)
+def test_sends_one_record_without_any_text(monkeypatch, capsys, result, status, sent):
+    client, _, _ = serve(monkeypatch, result)
+    langfuse = use_langfuse(monkeypatch)
+    assert client.post("/", json=BODY).status_code == status
+    assert langfuse.sent == [
+        {"flush_at": 1, "timeout": 5},
+        {"name": "answer", "as_type": "generation", "model": llm.MODAL_MODEL},
+        sent,
+        {},
+    ]
+    assert langfuse.ended == 1
+    assert "marker" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("result", [GOOD, TimeoutError()])
+@pytest.mark.parametrize(
+    ("gpu_started_at", "expected"),
+    [(1012.5, {"cold_start": True, "start_wait_s": 12.5}), (990.0, {"cold_start": False})],
+)
+def test_the_record_says_if_the_gpu_had_to_start(monkeypatch, result, gpu_started_at, expected):
+    client, _, usage = serve(monkeypatch, result)
+    langfuse = use_langfuse(monkeypatch)
+    monkeypatch.setattr(modal_app.time, "time", lambda: 1000.0)
+    usage[modal_app.GPU_STARTED_AT] = gpu_started_at
+    client.post("/", json=BODY)
+    metadata = langfuse.sent[2]["metadata"]
+    metadata.pop("done_reason", None)
+    assert metadata == expected
+
+
+@pytest.mark.parametrize("fails", ["import", "client", "start", "update", "end"])
+@pytest.mark.parametrize(("result", "status"), [(GOOD, 200), (TimeoutError(), 502)])
+def test_a_langfuse_failure_does_not_change_the_answer(monkeypatch, capsys, fails, result, status):
+    client, model, _ = serve(monkeypatch, result)
+    use_langfuse(monkeypatch, fails)
+    response = client.post("/", json=BODY)
+    assert response.status_code == status
+    if status == 200:
+        assert response.json() == {"text": "Oi", "done_reason": "stop"}
+    assert len(model.calls) == 1
+    printed = capsys.readouterr().out
+    assert "Langfuse failed: " in printed
+    assert "marker" not in printed
+
+
+def test_the_gpu_starts_even_if_the_time_is_not_saved(monkeypatch):
+    class BrokenDict:
+        def __setitem__(self, key, value):
+            raise ConnectionError
+
+    started = []
+    monkeypatch.setattr(modal_app, "usage", BrokenDict())
+    monkeypatch.setattr(modal_app, "start_ollama", lambda: started.append(True))
+    modal_app.Model._get_user_cls().start._get_raw_f()(None)
+    assert started == [True]
+
+
+def test_ollama_returns_the_counters_without_the_rest(monkeypatch):
+    answer = {"message": {"content": "Oi"}, "done_reason": "stop", "context": [1]} | STATS
+    reply_with(monkeypatch, json.dumps(answer).encode())
+    assert llm.chat("rules", "question") == ("Oi", "stop", STATS)
+
+
 @pytest.mark.parametrize("digests", [{}, {llm.MODAL_MODEL: "492e37dc6907"}])
 def test_does_not_use_another_file_of_the_model(monkeypatch, digests):
     monkeypatch.setattr(modal_app, "read_digests", lambda: digests)
@@ -171,6 +312,17 @@ def test_the_settings_that_limit_the_cost_and_the_access(monkeypatch):
         def function(self, **options):
             return lambda target: settings.update({target.__name__: options}) or target
 
+    class FakeImage:
+        """Accepts every step of an image, and keeps the variables."""
+
+        def __getattr__(self, name):
+            return lambda *_, **__: self
+
+        def env(self, variables):
+            settings["variables"] = variables
+            return self
+
+    monkeypatch.setattr(modal_app.modal, "Image", FakeImage())
     monkeypatch.setattr(modal_app.modal, "App", FakeApp)
     monkeypatch.setattr(modal_app.modal, "fastapi_endpoint", record("endpoint"))
     runpy.run_path(modal_app.__file__)
@@ -181,7 +333,9 @@ def test_the_settings_that_limit_the_cost_and_the_access(monkeypatch):
     assert model["gpu"] == ["L4", "A10"]
     assert (model["min_containers"], model["max_containers"]) == (0, 1)
     assert model["scaledown_window"] == 60
+    assert model["timeout"] == 120
     assert model["retries"] == 0
+    assert settings["variables"]["OLLAMA_LLM_LIBRARY"] == "cuda_v12"
 
 
 def evaluate(monkeypatch, path, options, generate):
@@ -228,7 +382,9 @@ def test_the_evaluation_stops_when_the_server_is_down(monkeypatch, tmp_path):
     starts = [str(number) for number in range(10)]
     calls = evaluate(monkeypatch, path, ["--start", *starts], generate)
     assert len(calls) == 6
-    assert "valid answers   0 of 5" in path.read_text(encoding="utf-8")
+    saved = path.read_text(encoding="utf-8")
+    assert "valid answers   0 of 5" in saved
+    assert "stopped         after 3 failures in a row, 5 of 10 requests done" in saved
 
 
 def test_the_evaluation_stops_if_the_model_does_not_load(monkeypatch, tmp_path):

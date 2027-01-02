@@ -62,7 +62,6 @@ def answer_requests(
         results.append(answer_request(request, books, generate))
         last = results[-MAX_FAILURES:]
         if len(last) == MAX_FAILURES and not any(result.answer for result in last):
-            print(f"stopped after {MAX_FAILURES} failures in a row: {last[-1].error}")
             break
     return results
 
@@ -129,6 +128,9 @@ def main() -> None:
     results = answer_requests(requests, found, generate)
 
     summary = summarize(results, model)
+    if len(results) < len(requests):
+        summary += f"\nstopped         after {MAX_FAILURES} failures in a row, {len(results)} of"
+        summary += f" {len(requests)} requests done"
     print(summary)
     sections = [write_section(number, result) for number, result in enumerate(results, 1)]
     header = f"# Respostas com citação\n\n```text\n{summary}\n```"

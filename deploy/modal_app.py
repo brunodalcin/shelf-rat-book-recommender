@@ -2,6 +2,9 @@
 
 Needs the budget of the Modal workspace set first, because each request can turn on a GPU.
 
+Sends the time, the tokens and the failures of each answer to Langfuse, and never any text. The keys
+are in the Modal Secret shelfrat-langfuse. LANGFUSE_TRACING_ENABLED=false there turns it off.
+
 Run from the project root:
     modal run -m deploy.modal_app::download    # only once: saves the model in a Volume, without GPU
     modal deploy -m deploy.modal_app           # DAILY_LIMIT=90 in the environment changes the limit
@@ -14,7 +17,9 @@ import os
 import subprocess
 import time
 import urllib.request
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 import modal
 from fastapi import HTTPException
@@ -32,9 +37,11 @@ MAX_CHARACTERS = 12_000
 DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", "50"))
 # less than the 120 s that the app waits, so the app receives the error
 MAX_WAIT = 110
+# in the same Dict as the daily counts
+GPU_STARTED_AT = "gpu_started_at"
 
 base = modal.Image.debian_slim(python_version="3.13").uv_pip_install("fastapi==0.168.5")
-web_image = base.add_local_python_source("app")
+web_image = base.uv_pip_install("langfuse==5.4.0").add_local_python_source("app")
 model_image = (
     base.apt_install("curl", "zstd")
     .run_commands(
@@ -108,14 +115,80 @@ def download() -> None:
 class Model:
     @modal.enter()
     def start(self) -> None:
+        try:
+            usage[GPU_STARTED_AT] = time.time()
+        except Exception as error:  # a failure here would make Modal restart the GPU nonstop
+            print(f"start time not saved: {type(error).__name__}")
         start_ollama()
 
     @modal.method()
-    def generate(self, system: str, user: str) -> dict[str, str]:
+    def generate(self, system: str, user: str) -> dict[str, Any]:
         # not in start: Modal keeps restarting a container that fails to start, with the GPU on
         check_model()
-        text, done_reason = llm.chat(system, user, llm.MODAL_MODEL)
-        return {"text": text, "done_reason": done_reason}
+        text, done_reason, stats = llm.chat(system, user, llm.MODAL_MODEL)
+        return {"text": text, "done_reason": done_reason, "stats": stats}
+
+
+@dataclass
+class Record:
+    """One answer in Langfuse. It never receives the request, the answer or an error message."""
+
+    observation: Any
+    started_at: float
+
+
+def start_record() -> Record | None:
+    """None when Langfuse fails, because the answer doesn't depend on it."""
+    try:
+        from langfuse import Langfuse
+
+        # sends in the background, right after each record ends
+        client = Langfuse(flush_at=1, timeout=5)
+        observation = client.start_observation(
+            name="answer", as_type="generation", model=llm.MODAL_MODEL
+        )
+        return Record(observation, time.time())
+    except Exception as error:
+        print(f"Langfuse failed: {type(error).__name__}")
+        return None
+
+
+def describe(started_at: float, stats: dict) -> dict[str, Any]:
+    """The times of one answer. Leaves out what is not known."""
+    details = {}
+    gpu_started_at = usage.get(GPU_STARTED_AT)
+    if gpu_started_at is not None:
+        details["cold_start"] = gpu_started_at > started_at
+        if details["cold_start"]:
+            details["start_wait_s"] = round(gpu_started_at - started_at, 2)
+    load, total = stats.get("load_duration"), stats.get("total_duration")
+    if load is not None:
+        details["load_s"] = round(load / 1e9, 2)
+        if total is not None:
+            details["generate_s"] = round((total - load) / 1e9, 2)
+    if "done_reason" in stats:
+        details["done_reason"] = stats["done_reason"]
+    return details
+
+
+def finish_record(record: Record | None, stats: dict, error: str | None) -> None:
+    """Send the record. The error is only its type, because the message can have text."""
+    if record is None:
+        return
+    try:
+        names = {"input": "prompt_eval_count", "output": "eval_count"}
+        fields = {
+            "usage_details": {key: stats[name] for key, name in names.items() if name in stats},
+            "metadata": describe(record.started_at, stats),
+        }
+        if error:
+            fields |= {"level": "ERROR", "status_message": error}
+        elif stats.get("done_reason") == "length":
+            fields["level"] = "WARNING"
+        record.observation.update(**fields)
+        record.observation.end()
+    except Exception as failure:
+        print(f"Langfuse failed: {type(failure).__name__}")
 
 
 def count_request() -> None:
@@ -127,10 +200,21 @@ def count_request() -> None:
     usage[today] = count + 1
 
 
+def run_model(question: Question) -> dict[str, Any]:
+    call = Model().generate.spawn(question.system, question.user)
+    try:
+        return call.get(timeout=MAX_WAIT)
+    except Exception:
+        # without this, a request that nobody waits for would keep the GPU on
+        call.cancel(terminate_containers=True)
+        raise
+
+
 # one request at a time, because two at once could read the same count
 @app.function(
     image=web_image,
     env={"DAILY_LIMIT": str(DAILY_LIMIT)},
+    secrets=[modal.Secret.from_name("shelfrat-langfuse")],
     max_containers=1,
     timeout=120,
 )
@@ -139,10 +223,12 @@ def ask(question: Question) -> dict[str, str]:
     if len(question.system) + len(question.user) > MAX_CHARACTERS:
         raise HTTPException(413, "the text is too long")
     count_request()
-    call = Model().generate.spawn(question.system, question.user)
+    record = start_record()
     try:
-        return call.get(timeout=MAX_WAIT)
+        answer = run_model(question)
     except Exception as error:
-        # without this, a request that nobody waits for would keep the GPU on
-        call.cancel(terminate_containers=True)
+        finish_record(record, {}, type(error).__name__)
         raise HTTPException(502, "the model failed") from error
+    reply = {"text": answer["text"], "done_reason": answer["done_reason"]}
+    finish_record(record, answer["stats"] | {"done_reason": reply["done_reason"]}, None)
+    return reply

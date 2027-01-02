@@ -22,6 +22,6 @@ __pycache__/
 # Editors and operating systems
 .idea/
 .vscode/
-.claude/settings.local.json
+.claude/
 .DS_Store
 Thumbs.db

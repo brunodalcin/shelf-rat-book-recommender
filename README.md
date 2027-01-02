@@ -2,15 +2,15 @@
 
 Describe what you feel like reading and get five books that match, from a catalog of about 10,000 titles. The search runs on small local models, with no paid API. For requests in Portuguese, an open model on a GPU server then writes why one of the books fits.
 
-This is a study project about **semantic search** and the retrieval side of **RAG** (retrieval-augmented generation): finding books by meaning instead of by matching keywords.
+This is a study project about **semantic search** and **RAG** (retrieval-augmented generation): finding books by meaning instead of by matching keywords, and then having a model write about what was found.
 
 - **Retrieval:** two embedding models turn every book's title, authors and description into 384-dimension vectors ahead of time. Your request goes through the same models, and cosine similarity finds the closest books. A keyword search (BM25) adds the words they share, and the three scores count equally. Category and year work as filters, and mood reorders the best matches.
-- **Requests in Portuguese:** the API accepts `"language": "pt"` and translates the request to English with a small local model before searching. The PT/EN button of the site switches the whole interface and the book descriptions.
-- **Generation:** the site shows the books right away, and then asks for the reason. Qwen3.5 4B reads the five books and recommends one. The code checks that the text cites exactly one book from the list, with its title, and adds two other options with the start of their descriptions. A second call to the model judges if the book fits, and a warning appears if it doesn't.
-- **When there is no reason:** the site shows only the books if the text fails the check, the server is off or the daily limit was reached. The same happens in English, which was not evaluated yet, and in requests for books similar to another one.
-- **Records:** Langfuse keeps the prompt and the answer of each call to the model, with the time and the tokens, and nothing that identifies the visitor. The site tells visitors before they write.
-- **Limits of the reason:** in the last evaluation, an AI agent read 40 texts and accepted 34. The check catches invented titles, but not every wrong statement about a book.
-- **Architecture:** one **FastAPI** app serves both the API and a plain HTML, CSS and JavaScript site. The models run on the CPU with **ONNX Runtime**, and the vectors live in a **NumPy** file, since a catalog this size doesn't need a vector database.
+- **Requests in Portuguese:** a small local model translates the request to English before searching. The PT/EN button of the site switches the whole interface and the book descriptions.
+- **Books like another one:** in a request such as "something like Gone Girl", the search starts from the book itself.
+- **Generation:** the books appear right away, and the reason comes after them. Qwen3.5 4B, on a GPU server at **Modal**, reads the five books and recommends one. The code checks that the text cites exactly one book from the list, with its title, and adds two other options. A second call to the model judges if the book fits, and a warning appears if it doesn't.
+- **Without a reason:** the site shows only the books if the text fails the check, the server is off or the daily limit was reached. The same happens in requests in English, not evaluated yet, and for books like another one.
+- **Quality:** in the last evaluation, an AI agent read 40 reasons and accepted 34. The check catches invented titles, but not every wrong statement about a book. **Langfuse** saves the prompt and the answer of each call to the model, without identifying the visitor, and the site says so next to the search.
+- **Architecture:** one **FastAPI** app on Vercel serves both the API and a plain HTML, CSS and JavaScript site. The search models run on the CPU with **ONNX Runtime**, and the vectors live in a **NumPy** file, since a catalog this size doesn't need a vector database.
 - **Exploration:** the notebooks prototype the search with **LangChain** and **Chroma**, and score the emotions in each description with a **Hugging Face** model.
 
 ![Searching ShelfRat in English for a lonely robot, switching the site and the descriptions to Portuguese, and searching again in Portuguese](docs/demo.gif)
@@ -27,12 +27,13 @@ This is a study project about **semantic search** and the retrieval side of **RA
 | `scripts/build_index.py` | Rebuilds `app/assets/` from the CSVs in `data/` |
 | `scripts/title_corrections.json` | Wrong titles of the sources, with the right one; apply with `python -m scripts.fix_titles` |
 | `scripts/evaluate.py` | Measures how often the search finds the right book, and its speed |
+| `scripts/evaluate_answers.py` | Measures how often the reason passes the check, and saves the texts for a person to read |
 | `scripts/translate_descriptions.py` | Prepares the descriptions for translation and checks the results |
 | `scripts/portuguese_titles.py` | Finds the Brazilian titles of the books in Wikidata and adds the ones in `titles_pt_extra.json` |
-| `evals/` | Requests used by the evaluation |
+| `evals/` | Requests used by the evaluations |
 | `notebooks/` | Data exploration |
 | `data/` | Datasets, not versioned |
-| `tests/` | API, search and catalog tests |
+| `tests/` | Tests of the API, the search, the catalog, the reasons and the model server |
 
 ## Models
 
@@ -47,6 +48,7 @@ flowchart LR
     pt --> bm25
     minilm & bge & bm25 --> sum[Sum of the three scores]
     sum --> filters[Category, year and mood] --> books[Five books]
+    books -- request in Portuguese --> qwen[Qwen3.5 4B on Modal] --> reason[Reason for one book]
 ```
 
 | Part | Size | Use |
@@ -55,6 +57,7 @@ flowchart LR
 | [bge-small-en-v1.5](https://huggingface.co/Xenova/bge-small-en-v1.5) | 34 MB | Search by meaning, with different mistakes from the first model |
 | BM25 | 5 MB | Search by shared words, no model, in the English and the Portuguese descriptions |
 | [opus-mt-ROMANCE-en](https://huggingface.co/Xenova/opus-mt-ROMANCE-en) | 82 MB | Portuguese to English |
+| [Qwen3.5 4B](https://ollama.com/library/qwen3.5) | On the GPU server | Writes the reason and judges if the book fits |
 
 - **None of the models of the search is a chat LLM.** Two turn text into vectors and one only translates. The models are int8 ONNX files in `app/assets/`.
 - **Ahead of time:** the vectors and keywords of all the books. **During the search:** only the request is translated and turned into vectors.
@@ -105,6 +108,8 @@ python -m venv venv
 ```
 
 Open http://127.0.0.1:8000. API docs are at `/docs` (local only).
+
+This shows only the books. For the reasons, follow the steps in `deploy/modal_app.py` and set `MODAL_LLM_URL`, `MODAL_LLM_KEY` and `MODAL_LLM_SECRET`. The server costs money while it runs.
 
 Run the tests:
 

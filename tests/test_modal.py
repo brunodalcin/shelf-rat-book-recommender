@@ -203,6 +203,7 @@ BODY = {"system": "marker rules", "user": "marker question"}
             {"text": "marker", "done_reason": "stop", "stats": STATS},
             200,
             {
+                "output": "marker",
                 "usage_details": {"input": 900, "output": 80},
                 "metadata": {"load_s": 1.5, "generate_s": 2.5, "done_reason": "stop"},
             },
@@ -211,6 +212,7 @@ BODY = {"system": "marker rules", "user": "marker question"}
             {"text": "marker", "done_reason": "length", "stats": {"eval_count": 400}},
             200,
             {
+                "output": "marker",
                 "usage_details": {"output": 400},
                 "metadata": {"done_reason": "length"},
                 "level": "WARNING",
@@ -228,13 +230,21 @@ BODY = {"system": "marker rules", "user": "marker question"}
         ),
     ],
 )
-def test_sends_one_record_without_any_text(monkeypatch, capsys, result, status, sent):
+def test_the_text_goes_only_in_the_input_and_the_output(monkeypatch, capsys, result, status, sent):
     client, _, _ = serve(monkeypatch, result)
     langfuse = use_langfuse(monkeypatch)
     assert client.post("/", json=BODY).status_code == status
     assert langfuse.sent == [
         {"flush_at": 1, "timeout": 5},
-        {"name": "answer", "as_type": "generation", "model": llm.MODAL_MODEL},
+        {
+            "name": "answer",
+            "as_type": "generation",
+            "model": llm.MODAL_MODEL,
+            "input": [
+                {"role": "system", "content": "marker rules"},
+                {"role": "user", "content": "marker question"},
+            ],
+        },
         sent,
         {},
     ]

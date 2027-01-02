@@ -2,8 +2,9 @@
 
 Needs the budget of the Modal workspace set first, because each request can turn on a GPU.
 
-Sends the time, the tokens and the failures of each answer to Langfuse, and never any text. The keys
-are in the Modal Secret shelfrat-langfuse. LANGFUSE_TRACING_ENABLED=false there turns it off.
+Sends each prompt and answer to Langfuse, with the time, the tokens and the failures, and nothing
+that identifies the visitor. The free plan doesn't delete old records by itself. The keys are in the
+Modal Secret shelfrat-langfuse. LANGFUSE_TRACING_ENABLED=false there turns it off.
 
 Run from the project root:
     modal run -m deploy.modal_app::download    # only once: saves the model in a Volume, without GPU
@@ -131,13 +132,13 @@ class Model:
 
 @dataclass
 class Record:
-    """One answer in Langfuse. It never receives the request, the answer or an error message."""
+    """One answer in Langfuse. Visitors can read on the site that their requests are saved."""
 
     observation: Any
     started_at: float
 
 
-def start_record() -> Record | None:
+def start_record(question: Question) -> Record | None:
     """None when Langfuse fails, because the answer doesn't depend on it."""
     try:
         from langfuse import Langfuse
@@ -145,7 +146,14 @@ def start_record() -> Record | None:
         # sends in the background, right after each record ends
         client = Langfuse(flush_at=1, timeout=5)
         observation = client.start_observation(
-            name="answer", as_type="generation", model=llm.MODAL_MODEL
+            name="answer",
+            as_type="generation",
+            model=llm.MODAL_MODEL,
+            # Langfuse shows this format as a conversation
+            input=[
+                {"role": "system", "content": question.system},
+                {"role": "user", "content": question.user},
+            ],
         )
         return Record(observation, time.time())
     except Exception as error:
@@ -171,8 +179,10 @@ def describe(started_at: float, stats: dict) -> dict[str, Any]:
     return details
 
 
-def finish_record(record: Record | None, stats: dict, error: str | None) -> None:
-    """Send the record. The error is only its type, because the message can have text."""
+def finish_record(
+    record: Record | None, stats: dict, text: str | None = None, error: str | None = None
+) -> None:
+    """Send the record. The error is only its type, because the message can have a key."""
     if record is None:
         return
     try:
@@ -181,6 +191,8 @@ def finish_record(record: Record | None, stats: dict, error: str | None) -> None
             "usage_details": {key: stats[name] for key, name in names.items() if name in stats},
             "metadata": describe(record.started_at, stats),
         }
+        if text is not None:
+            fields["output"] = text
         if error:
             fields |= {"level": "ERROR", "status_message": error}
         elif stats.get("done_reason") == "length":
@@ -223,12 +235,12 @@ def ask(question: Question) -> dict[str, str]:
     if len(question.system) + len(question.user) > MAX_CHARACTERS:
         raise HTTPException(413, "the text is too long")
     count_request()
-    record = start_record()
+    record = start_record(question)
     try:
         answer = run_model(question)
     except Exception as error:
-        finish_record(record, {}, type(error).__name__)
+        finish_record(record, {}, error=type(error).__name__)
         raise HTTPException(502, "the model failed") from error
     reply = {"text": answer["text"], "done_reason": answer["done_reason"]}
-    finish_record(record, answer["stats"] | {"done_reason": reply["done_reason"]}, None)
+    finish_record(record, answer["stats"] | {"done_reason": reply["done_reason"]}, reply["text"])
     return reply

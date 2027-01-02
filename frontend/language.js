@@ -58,8 +58,8 @@ const portuguese = {
   "Since 2015": "Desde 2015",
   "Since 2010": "Desde 2010",
   "Find books": "Buscar livros",
-  "Requests in Portuguese are sent to an AI server and may be kept for up to 7 days. Don’t write personal data.":
-    "Seu pedido é enviado a um servidor de IA e pode ficar guardado por até 7 dias. Não escreva dados pessoais.",
+  "Requests in Portuguese go to an AI server and are saved with the answer, to check the quality. Don’t write personal data.":
+    "Seu pedido vai para um servidor de IA e fica gravado com a resposta, para acompanhar a qualidade. Não escreva dados pessoais.",
   "About this project": "Sobre este projeto",
   "A rat holding up an open book": "Um rato segurando um livro aberto",
   "See the repo on GitHub": "Ver o repositório no GitHub",

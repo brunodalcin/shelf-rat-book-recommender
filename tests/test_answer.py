@@ -120,6 +120,7 @@ def test_ollama_receives_both_messages(monkeypatch):
     assert llm.ask_ollama("rules", "question") == "Oi"
     assert [message["content"] for message in requests[0]["messages"]] == ["rules", "question"]
     assert requests[0]["stream"] is False
+    assert requests[0]["think"] is False
 
 
 @pytest.mark.parametrize(

@@ -5,7 +5,7 @@ import urllib.request
 from http.client import HTTPException
 
 URL = "http://127.0.0.1:11434/api/chat"
-MODEL = "qwen3:4b-instruct"
+MODEL = "qwen3.5:4b"
 # the default context changes with the memory of the GPU
 OPTIONS = {"temperature": 0, "seed": 0, "num_ctx": 4096, "num_predict": 400}
 # the first request also loads the model
@@ -19,7 +19,9 @@ class GenerationError(Exception):
 def ask_ollama(system: str, user: str) -> str:
     """Ask the model that Ollama runs on this machine."""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    body = {"model": MODEL, "messages": messages, "stream": False, "options": OPTIONS}
+    # without think=False, this model spends the 400 tokens reasoning and the answer is cut short
+    body = {"model": MODEL, "messages": messages, "stream": False, "think": False}
+    body["options"] = OPTIONS
     request = urllib.request.Request(
         URL, json.dumps(body).encode(), {"Content-Type": "application/json"}
     )

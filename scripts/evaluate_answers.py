@@ -1,4 +1,4 @@
-"""Measure how often the written answers cite only the books that the search found.
+"""Measure how often the model recommends one book that the search found, and cites it right.
 
 Uses 1 in every 10 requests from evals/dev.jsonl, in Portuguese, and saves the answers for a person
 to read: a valid citation doesn't mean that the text is true. Needs Ollama running on this machine.
@@ -54,17 +54,22 @@ def summarize(results: list[Result]) -> str:
     problems = Counter(str(problem) for result in results for problem in result.problems)
     # the answer can't cite the right book when the search didn't find it
     findable = [r for r in results if r.expected in {book.isbn13 for book in r.books}]
-    cited = sum(
-        r.answer is not None and r.expected in {c.isbn13 for c in r.answer.citations}
-        for r in findable
-    )
+    # an answer with problems isn't shown, so it doesn't count
+    shown = [(r, [c.isbn13 for c in r.answer.citations]) for r in findable if not r.problems]
+    first = sum(isbns[0] == r.expected for r, isbns in shown)
+    among = sum(r.expected in isbns for r, isbns in shown)
+    # the same books without the model
+    search_first = sum(r.books[0].isbn13 == r.expected for r in findable)
+    search_among = sum(r.expected in [book.isbn13 for book in r.books[:3]] for r in findable)
     books = Counter(len(result.answer.citations) for result in results if result.answer)
     times = [result.seconds for result in results]
     return "\n".join([
         f"model           {MODEL}",
         f"valid answers   {valid} of {len(results)}",
         f"problems        {dict(problems) or 'none'}",
-        f"right book      cited in {cited} of the {len(findable)} requests where it was found",
+        f"right book      found by the search in {len(findable)} requests",
+        f"  recommended   {first}  (first of the search: {search_first})",
+        f"  among shown   {among}  (first 3 of the search: {search_among})",
         f"books cited     {', '.join(f'{n}: {books[n]} answers' for n in sorted(books))}",
         f"time            median {np.median(times):.1f} s  slowest {max(times):.1f} s",
     ])

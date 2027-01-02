@@ -31,6 +31,8 @@ def ask_ollama(system: str, user: str) -> str:
         text, reason = answer["message"]["content"], answer["done_reason"]
     except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
         raise GenerationError(f"Ollama failed: {error!r}") from error
+    if not isinstance(text, str):
+        raise GenerationError("the answer has no text")
     if reason == "length":
         raise GenerationError("the answer was cut short")
     return text

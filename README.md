@@ -24,6 +24,7 @@ This is a study project about **semantic search** and the retrieval side of **RA
 | `scripts/title_corrections.json` | Wrong titles of the sources, with the right one; apply with `python -m scripts.fix_titles` |
 | `scripts/evaluate.py` | Measures how often the search finds the right book, and its speed |
 | `scripts/translate_descriptions.py` | Prepares the descriptions for translation and checks the results |
+| `scripts/portuguese_titles.py` | Finds the Brazilian titles of the books in Wikidata and adds the ones in `titles_pt_extra.json` |
 | `evals/` | Requests used by the evaluation |
 | `notebooks/` | Data exploration |
 | `data/` | Datasets, not versioned |

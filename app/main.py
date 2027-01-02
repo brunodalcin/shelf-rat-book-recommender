@@ -49,13 +49,19 @@ def recommend(request: RecommendationRequest) -> RecommendationResponse:
     query, original = request.query, None
     recommender = get_recommender()
     with searching:
-        if request.language == Language.portuguese:
-            query = recommender.find_name(query) or get_translator().translate(query)
-            # names and requests already in English have nothing to search in Portuguese
-            original = request.query if query != request.query else None
-        books = recommender.recommend(
-            query, request.mood, request.category, request.min_year, request.limit, original
-        )
+        # before the translation, which would change the title
+        if cited := recommender.find_cited(request.query):
+            books = recommender.recommend_similar(
+                cited, request.mood, request.category, request.min_year, request.limit
+            )
+        else:
+            if request.language == Language.portuguese:
+                query = recommender.find_name(query) or get_translator().translate(query)
+                # names and requests already in English have nothing to search in Portuguese
+                original = request.query if query != request.query else None
+            books = recommender.recommend(
+                query, request.mood, request.category, request.min_year, request.limit, original
+            )
     return RecommendationResponse(books=books)
 
 

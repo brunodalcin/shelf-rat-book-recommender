@@ -2,6 +2,7 @@
 const messages = {
   en: {
     searching: "Sniffing through the shelves…",
+    writing: "Writing the reason…",
     found: (count) => `${count} ${count === 1 ? "book" : "books"} close to your description`,
     nothing: "No books match these filters. Try a wider year range or any genre.",
     failed: "The search didn’t go through. Check your connection and try again.",
@@ -13,6 +14,7 @@ const messages = {
   },
   "pt-BR": {
     searching: "Farejando as estantes…",
+    writing: "Escrevendo o motivo…",
     found: (count) => `${count} ${count === 1 ? "livro parecido" : "livros parecidos"} com o que você descreveu`,
     nothing: "Nenhum livro combina com esses filtros. Tente um período maior ou qualquer gênero.",
     failed: "A busca não funcionou. Confira sua conexão e tente de novo.",
@@ -56,6 +58,8 @@ const portuguese = {
   "Since 2015": "Desde 2015",
   "Since 2010": "Desde 2010",
   "Find books": "Buscar livros",
+  "Requests in Portuguese are sent to an AI server and may be kept for up to 7 days. Don’t write personal data.":
+    "Seu pedido é enviado a um servidor de IA e pode ficar guardado por até 7 dias. Não escreva dados pessoais.",
   "About this project": "Sobre este projeto",
   "A rat holding up an open book": "Um rato segurando um livro aberto",
   "See the repo on GitHub": "Ver o repositório no GitHub",

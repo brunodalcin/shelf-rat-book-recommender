@@ -57,11 +57,16 @@ def ask_ollama(system: str, user: str) -> str:
     return check_text(text, reason)
 
 
+def has_modal() -> bool:
+    """Without the variables, the site works and shows only the books."""
+    return all(os.environ.get(name) for name in MODAL_VARIABLES)
+
+
 def ask_modal(system: str, user: str) -> str:
     """Ask the same model on the server of deploy/modal_app.py."""
-    url, key, secret = (os.environ.get(name) for name in MODAL_VARIABLES)
-    if not (url and key and secret):
+    if not has_modal():
         raise GenerationError(f"set {', '.join(MODAL_VARIABLES)}")
+    url, key, secret = (os.environ[name] for name in MODAL_VARIABLES)
     try:
         body = {"system": system, "user": user}
         answer = post(url, body, {"Modal-Key": key, "Modal-Secret": secret})

@@ -1,12 +1,14 @@
 # ShelfRat
 
-Describe what you feel like reading and get five books that match, from a catalog of about 10,000 titles. It runs on small local models, with no paid API.
+Describe what you feel like reading and get five books that match, from a catalog of about 10,000 titles. The search runs on small local models, with no paid API. For requests in Portuguese, an open model on a GPU server then writes why one of the books fits.
 
 This is a study project about **semantic search** and the retrieval side of **RAG** (retrieval-augmented generation): finding books by meaning instead of by matching keywords.
 
 - **Retrieval:** two embedding models turn every book's title, authors and description into 384-dimension vectors ahead of time. Your request goes through the same models, and cosine similarity finds the closest books. A keyword search (BM25) adds the words they share, and the three scores count equally. Category and year work as filters, and mood reorders the best matches.
 - **Requests in Portuguese:** the API accepts `"language": "pt"` and translates the request to English with a small local model before searching. The PT/EN button of the site switches the whole interface and the book descriptions.
-- **No generation step:** RAG normally passes the retrieved text to an LLM to write an answer. Here the retrieved books are the answer, so there is no LLM and no invented title.
+- **Generation:** the site shows the books right away, and then asks for the reason. Qwen3.5 4B reads the five books and recommends one. The code checks that the text cites exactly one book from the list, with its title, and adds two other options with the start of their descriptions. A second call to the model judges if the book fits, and a warning appears if it doesn't.
+- **When there is no reason:** the site shows only the books if the text fails the check, the server is off or the daily limit was reached. The same happens in English, which was not evaluated yet, and in requests for books similar to another one.
+- **Limits of the reason:** in the last evaluation, an AI agent read 40 texts and accepted 34. The check catches invented titles, but not every wrong statement about a book.
 - **Architecture:** one **FastAPI** app serves both the API and a plain HTML, CSS and JavaScript site. The models run on the CPU with **ONNX Runtime**, and the vectors live in a **NumPy** file, since a catalog this size doesn't need a vector database.
 - **Exploration:** the notebooks prototype the search with **LangChain** and **Chroma**, and score the emotions in each description with a **Hugging Face** model.
 
@@ -19,6 +21,7 @@ This is a study project about **semantic search** and the retrieval side of **RA
 | `app/` | FastAPI app: search engine and API |
 | `app/assets/` | Models, book catalog, embeddings and keyword index used by the site |
 | `frontend/` | The site (HTML, CSS and JavaScript) |
+| `deploy/modal_app.py` | Runs the model that writes the reasons on Modal, with a daily limit |
 | `scripts/update_catalog.py` | Adds recent books from Open Library |
 | `scripts/build_index.py` | Rebuilds `app/assets/` from the CSVs in `data/` |
 | `scripts/title_corrections.json` | Wrong titles of the sources, with the right one; apply with `python -m scripts.fix_titles` |
@@ -52,7 +55,7 @@ flowchart LR
 | BM25 | 5 MB | Search by shared words, no model, in the English and the Portuguese descriptions |
 | [opus-mt-ROMANCE-en](https://huggingface.co/Xenova/opus-mt-ROMANCE-en) | 82 MB | Portuguese to English |
 
-- **None of them is a chat LLM.** Two turn text into vectors and one only translates. The models are int8 ONNX files in `app/assets/`.
+- **None of the models of the search is a chat LLM.** Two turn text into vectors and one only translates. The models are int8 ONNX files in `app/assets/`.
 - **Ahead of time:** the vectors and keywords of all the books. **During the search:** only the request is translated and turned into vectors.
 - **Short requests in Portuguese:** the translator gets some common words wrong without context ("robôs", "dinossauros", "receitas"). `app/glossary.py` translates requests with one of these words and adds the ones that a sentence of up to six words lost. In 24 new phrases written after the list, the results shared with the same search in English went from 60% to 80%.
 - **Accents and names:** words typed without accents ("mansao") get them back from a list made from the translated descriptions, and author names and titles ("Harry Potter") are not translated.

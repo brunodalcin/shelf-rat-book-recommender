@@ -116,14 +116,41 @@ function setUpReadMore(item) {
   });
 }
 
-async function fetchBooks(request) {
-  const response = await fetch("/api/recommendations", {
+async function post(path, request, signal) {
+  const response = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+    signal,
   });
   if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
-  return (await response.json()).books;
+  return response.json();
+}
+
+// cancels the reason of the previous search
+let writing = new AbortController();
+
+// the reason arrives after the books; without one, the page shows only the books
+async function showReason(request, list) {
+  const reason = document.createElement("p");
+  reason.className = "reason";
+  list.before(reason);
+  const drawBooks = redraw;
+  let text = null;
+  const drawReason = () => { reason.textContent = text ?? getMessages().writing; };
+  redraw = () => { drawBooks(); drawReason(); };
+  drawReason();
+  try {
+    ({ text } = await post("/api/answer", request, writing.signal));
+  } catch (error) {
+    if (error.name !== "AbortError") console.error(error);
+  }
+  if (!text) {
+    reason.remove();
+    return;
+  }
+  reason.lang = "pt-BR";
+  drawReason();
 }
 
 form.addEventListener("submit", async (event) => {
@@ -131,19 +158,22 @@ form.addEventListener("submit", async (event) => {
   const query = queryInput.value.trim();
   if (query.length < 3 || submitButton.disabled) return;
 
+  writing.abort();
+  writing = new AbortController();
   submitButton.disabled = true;
   main.classList.add("active");
   const { turn, status } = startTurn(query);
   turn.scrollIntoView();
 
   try {
-    const books = await fetchBooks({
+    const request = {
       query,
       language: getLanguage() === "en" ? "en" : "pt",
       category: categoryInput.value || null,
       mood: moodInput.value || null,
       min_year: Number(yearInput.value) || null,
-    });
+    };
+    const { books } = await post("/api/recommendations", request);
     const list = document.createElement("ul");
     list.className = "books";
     turn.append(list);
@@ -154,6 +184,8 @@ form.addEventListener("submit", async (event) => {
     };
     redraw();
     queryInput.value = "";
+    // the API only writes in Portuguese
+    if (books.length && request.language === "pt") showReason(request, list);
   } catch (error) {
     console.error(error);
     status.classList.add("error");

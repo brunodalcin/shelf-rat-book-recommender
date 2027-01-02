@@ -43,7 +43,9 @@ model_image = (
         " && tar -x --zstd -f /tmp/ollama.tar.zst -C /usr"
         " && rm /tmp/ollama.tar.zst"
     )
-    .env({"OLLAMA_MODELS": MODELS_FOLDER})
+    # cuda_v13, the default, compiles its code for the GPU at every start, and takes over a minute.
+    # cuda_v12 comes compiled for the L4 and the A10
+    .env({"OLLAMA_MODELS": MODELS_FOLDER, "OLLAMA_LLM_LIBRARY": "cuda_v12"})
     .add_local_python_source("app")
 )
 

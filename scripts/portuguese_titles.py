@@ -1,5 +1,9 @@
 """Find the Brazilian titles of the books in Wikidata (CC0) and save them for the search.
 
+titles_pt_extra.json has the ones that Wikidata doesn't have, written by hand with the page that
+shows each name, for the 300 books of the catalog that the most Open Library readers have on their
+shelves.
+
 Run from the project root, after changing the catalog: python -m scripts.portuguese_titles
 """
 
@@ -8,6 +12,7 @@ import re
 import urllib.parse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from app.embedder import ASSETS_DIR
 from app.similar import find_author, find_authors, main_title, split_works, title_key
@@ -16,6 +21,7 @@ from scripts.open_library import open_url, with_retries
 
 URL = "https://query.wikidata.org/sparql"
 OUTPUT = ASSETS_DIR / "titles_pt.json.gz"
+EXTRA_TITLES = Path(__file__).with_name("titles_pt_extra.json")
 BATCH_SIZE = 150
 CONNECTIONS = 3
 # the labels must match exactly, and the catalog also has "It Ends With Us"
@@ -51,6 +57,10 @@ def fetch(titles: list[str]) -> list[dict[str, str]]:
             return json.load(response)["results"]["bindings"]
 
     return [{key: cell["value"] for key, cell in row.items()} for row in with_retries(request)]
+
+
+def read_extra_titles() -> list[dict[str, str]]:
+    return [{**row, "links": "0"} for row in json.loads(EXTRA_TITLES.read_text("utf-8"))]
 
 
 def match_books(rows: list[dict[str, str]], books: list[dict]) -> dict[str, dict]:
@@ -97,7 +107,7 @@ def main() -> None:
     batches = [titles[i : i + BATCH_SIZE] for i in range(0, len(titles), BATCH_SIZE)]
     with ThreadPoolExecutor(CONNECTIONS) as pool:
         rows = [row for batch in pool.map(fetch, batches) for row in batch]
-    found = match_books(rows, books)
+    found = match_books(rows + read_extra_titles(), books)
     write_json(OUTPUT, found)
     print(f"{sum(bool(book['names']) for book in found.values())} books with a Portuguese title")
 

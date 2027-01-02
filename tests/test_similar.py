@@ -6,7 +6,7 @@ from app import main
 from app.main import app
 from app.schemas import Book, Category, Mood
 from app.similar import CitedBooks, same_work
-from scripts.portuguese_titles import match_books
+from scripts.portuguese_titles import match_books, read_extra_titles
 
 client = TestClient(app)
 
@@ -224,3 +224,16 @@ def test_matches_portuguese_names_by_title_and_author():
     row = {"title": "The Dark Castle", "author": "Ann Poe", "name": "O Castelo (livro)", "links": "7"}
     names = ["O Castelo", "The Dark Castle"]
     assert match_books([row], books) == {"1": {"names": names, "links": 7}}
+
+
+def test_every_handwritten_title_has_a_source_and_finds_its_book(recommender):
+    rows = read_extra_titles()
+    assert len({(row["title"], row["name"]) for row in rows}) == len(rows)
+    assert [row for row in rows if not row["source"].startswith("https://")] == []
+    missing = []
+    for row in rows:
+        found = recommender.find_cited(f"quero um livro tipo {row['name']}") or []
+        # the catalog may have a subtitle: "Beloved: A Novel"
+        if not any(recommender._books[p].title.startswith(row["title"]) for p in found):
+            missing.append(row["name"])
+    assert missing == []

@@ -23,7 +23,7 @@ This is a study project about **semantic search** and the retrieval side of **RA
 | `scripts/build_index.py` | Rebuilds `app/assets/` from the CSVs in `data/` |
 | `scripts/evaluate.py` | Measures how often the search finds the right book, and its speed |
 | `scripts/translate_descriptions.py` | Prepares the descriptions for translation and checks the results |
-| `scripts/portuguese_titles.py` | Finds the Brazilian titles of the books in Wikidata |
+| `scripts/portuguese_titles.py` | Finds the Brazilian titles of the books in Wikidata and adds the ones in `titles_pt_extra.json` |
 | `evals/` | Requests used by the evaluation |
 | `notebooks/` | Data exploration |
 | `data/` | Datasets, not versioned |

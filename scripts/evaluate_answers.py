@@ -1,9 +1,9 @@
 """Measure how often the written answers cite only the books that the search found.
 
-Uses 20 fixed requests from evals/dev.jsonl, in Portuguese, and saves the answers for a person to
-read: a valid citation doesn't mean that the text is true. Needs Ollama running on this machine.
+Uses 1 in every 10 requests from evals/dev.jsonl, in Portuguese, and saves the answers for a person
+to read: a valid citation doesn't mean that the text is true. Needs Ollama running on this machine.
 
-Run from the project root: python -m scripts.evaluate_answers --save answers.md
+Run from the project root: python -m scripts.evaluate_answers --save answers.md [--start 3]
 """
 
 import argparse
@@ -58,12 +58,14 @@ def summarize(results: list[Result]) -> str:
         r.answer is not None and r.expected in {c.isbn13 for c in r.answer.citations}
         for r in findable
     )
+    books = Counter(len(result.answer.citations) for result in results if result.answer)
     times = [result.seconds for result in results]
     return "\n".join([
         f"model           {MODEL}",
         f"valid answers   {valid} of {len(results)}",
         f"problems        {dict(problems) or 'none'}",
         f"right book      cited in {cited} of the {len(findable)} requests where it was found",
+        f"books cited     {', '.join(f'{n}: {books[n]} answers' for n in sorted(books))}",
         f"time            median {np.median(times):.1f} s  slowest {max(times):.1f} s",
     ])
 
@@ -88,9 +90,10 @@ def write_section(number: int, result: Result) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--save", type=Path, required=True, help="where to save the answers")
+    parser.add_argument("--start", type=int, choices=range(10), default=0, help="first request")
     arguments = parser.parse_args()
 
-    requests = read_requests("dev")[::10]
+    requests = read_requests("dev")[arguments.start::10]
     found = [search(request) for request in requests]
     ask_ollama("Answer with one word.", "Hello")  # load the model before measuring the time
     results = [answer_request(*pair) for pair in zip(requests, found)]

@@ -1,0 +1,107 @@
+"""Measure how often the written answers cite only the books that the search found.
+
+Uses 20 fixed requests from evals/dev.jsonl, in Portuguese, and saves the answers for a person to
+read: a valid citation doesn't mean that the text is true. Needs Ollama running on this machine.
+
+Run from the project root: python -m scripts.evaluate_answers --save answers.md
+"""
+
+import argparse
+import time
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from app.answer import Answer, write_answer
+from app.llm import MODEL, GenerationError, ask_ollama
+from app.main import recommend
+from app.schemas import Book, Language, RecommendationRequest
+from scripts.evaluate import read_requests
+
+
+@dataclass
+class Result:
+    request: str
+    expected: str
+    books: list[Book]
+    answer: Answer | None  # None when the model failed
+    error: str
+    seconds: float
+
+    @property
+    def problems(self) -> list[str]:
+        return list(self.answer.problems) if self.answer else ["generation_error"]
+
+
+def search(request: dict) -> list[Book]:
+    return recommend(RecommendationRequest(query=request["pt"], language="pt")).books
+
+
+def answer_request(request: dict, books: list[Book]) -> Result:
+    answer, error = None, ""
+    start = time.perf_counter()
+    try:
+        answer = write_answer(request["pt"], books, Language.portuguese, ask_ollama)
+    except GenerationError as failure:
+        error = str(failure)
+    return Result(request["pt"], request["id"], books, answer, error, time.perf_counter() - start)
+
+
+def summarize(results: list[Result]) -> str:
+    valid = sum(not result.problems for result in results)
+    problems = Counter(str(problem) for result in results for problem in result.problems)
+    # the answer can't cite the right book when the search didn't find it
+    findable = [r for r in results if r.expected in {book.isbn13 for book in r.books}]
+    cited = sum(
+        r.answer is not None and r.expected in {c.isbn13 for c in r.answer.citations}
+        for r in findable
+    )
+    times = [result.seconds for result in results]
+    return "\n".join([
+        f"model           {MODEL}",
+        f"valid answers   {valid} of {len(results)}",
+        f"problems        {dict(problems) or 'none'}",
+        f"right book      cited in {cited} of the {len(findable)} requests where it was found",
+        f"time            median {np.median(times):.1f} s  slowest {max(times):.1f} s",
+    ])
+
+
+def write_section(number: int, result: Result) -> str:
+    """One request of the report, in Portuguese, with the text exactly as the model wrote it."""
+    books = [f"{n}. {b.title} ({', '.join(b.authors)})" for n, b in enumerate(result.books, 1)]
+    text = result.answer.text if result.answer else result.error
+    status = f"REPROVADA: {', '.join(result.problems)}" if result.problems else "sem problemas"
+    place = next((n for n, b in enumerate(result.books, 1) if b.isbn13 == result.expected), None)
+    return "\n\n".join([
+        f"## {number}. {result.request}",
+        "\n".join(books),
+        "\n".join(f"> {line}" for line in text.splitlines()),
+        f"- Conferência do código: {status}\n"
+        f"- Livro esperado: {f'o {place} da lista' if place else 'não estava na lista'}"
+        f" (ISBN {result.expected})\n"
+        "- Presta? sim / não, por quê:",
+    ])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--save", type=Path, required=True, help="where to save the answers")
+    arguments = parser.parse_args()
+
+    requests = read_requests("dev")[::10]
+    found = [search(request) for request in requests]
+    ask_ollama("Answer with one word.", "Hello")  # load the model before measuring the time
+    results = [answer_request(*pair) for pair in zip(requests, found)]
+
+    summary = summarize(results)
+    print(summary)
+    sections = [write_section(number, result) for number, result in enumerate(results, 1)]
+    header = f"# Respostas com citação\n\n```text\n{summary}\n```"
+    arguments.save.parent.mkdir(parents=True, exist_ok=True)
+    arguments.save.write_text("\n\n".join([header, *sections]) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,7 @@
 """Talks to the language model. To change the provider, pass another (system, user) -> str function."""
 
 import json
+import os
 import urllib.request
 from http.client import HTTPException
 
@@ -10,29 +11,58 @@ MODEL = "qwen3.5:4b"
 OPTIONS = {"temperature": 0, "seed": 0, "num_ctx": 4096, "num_predict": 400}
 # the first request also loads the model
 TIMEOUT = 120
+FAILURES = (OSError, HTTPException, ValueError, KeyError, TypeError)
+MODAL_VARIABLES = ("MODAL_LLM_URL", "MODAL_LLM_KEY", "MODAL_LLM_SECRET")
 
 
 class GenerationError(Exception):
     """The model didn't give a complete answer."""
 
 
-def ask_ollama(system: str, user: str) -> str:
-    """Ask the model that Ollama runs on this machine."""
+def post(url: str, body: dict, headers: dict[str, str] | None = None) -> dict:
+    headers = {"Content-Type": "application/json"} | (headers or {})
+    request = urllib.request.Request(url, json.dumps(body).encode(), headers)
+    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        return json.load(response)
+
+
+def chat(system: str, user: str, model: str = MODEL) -> tuple[str, str]:
+    """Ask Ollama on this machine. Returns the text and the reason why the model stopped."""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     # without think=False, this model spends the 400 tokens reasoning and the answer is cut short
-    body = {"model": MODEL, "messages": messages, "stream": False, "think": False}
-    body["options"] = OPTIONS
-    request = urllib.request.Request(
-        URL, json.dumps(body).encode(), {"Content-Type": "application/json"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            answer = json.load(response)
-        text, reason = answer["message"]["content"], answer["done_reason"]
-    except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
-        raise GenerationError(f"Ollama failed: {error!r}") from error
+    body = {"model": model, "messages": messages, "stream": False, "think": False}
+    answer = post(URL, body | {"options": OPTIONS})
+    return answer["message"]["content"], answer["done_reason"]
+
+
+def check_text(text: str, reason: str) -> str:
     if not isinstance(text, str):
         raise GenerationError("the answer has no text")
     if reason == "length":
         raise GenerationError("the answer was cut short")
     return text
+
+
+def ask_ollama(system: str, user: str) -> str:
+    """Ask the model that Ollama runs on this machine."""
+    try:
+        text, reason = chat(system, user)
+    except FAILURES as error:
+        raise GenerationError(f"Ollama failed: {error!r}") from error
+    return check_text(text, reason)
+
+
+def ask_modal(system: str, user: str) -> str:
+    """Ask the same model on the server of deploy/modal_app.py."""
+    url, key, secret = (os.environ.get(name) for name in MODAL_VARIABLES)
+    if not (url and key and secret):
+        raise GenerationError(f"set {', '.join(MODAL_VARIABLES)}")
+    try:
+        body = {"system": system, "user": user}
+        answer = post(url, body, {"Modal-Key": key, "Modal-Secret": secret})
+        text, reason = answer["text"], answer["done_reason"]
+    except FAILURES as error:
+        # only the status or the type, because the message of the error can have the key
+        cause = getattr(error, "code", type(error).__name__)
+        raise GenerationError(f"Modal failed: {cause}") from None
+    return check_text(text, reason)

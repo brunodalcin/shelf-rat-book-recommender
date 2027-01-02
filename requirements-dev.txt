@@ -5,6 +5,9 @@ uvicorn==0.58.0
 pytest==9.2.0
 httpx==0.29.0
 
+# model server
+modal==1.7.1
+
 # notebooks
 ipykernel==7.4.0
 notebook==7.7.0

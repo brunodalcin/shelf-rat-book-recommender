@@ -2,6 +2,7 @@
 
 Uses 1 in every 10 requests from evals/dev.jsonl, in Portuguese, and saves the answers for a person
 to read: a valid citation doesn't mean that the text is true. Needs Ollama running on this machine.
+With --provider modal, uses the server of deploy/modal_app.py instead, and costs money.
 
 Run from the project root: python -m scripts.evaluate_answers --save answers.md [--start 3]
 """
@@ -14,11 +15,13 @@ from pathlib import Path
 
 import numpy as np
 
-from app.answer import Answer, write_answer
-from app.llm import MODEL, GenerationError, ask_ollama
+from app.answer import Answer, Generate, write_answer
+from app.llm import MODEL, GenerationError, ask_modal, ask_ollama
 from app.main import recommend
 from app.schemas import Book, Language, RecommendationRequest
 from scripts.evaluate import read_requests
+
+PROVIDERS = {"ollama": ask_ollama, "modal": ask_modal}
 
 
 @dataclass
@@ -39,17 +42,17 @@ def search(request: dict) -> list[Book]:
     return recommend(RecommendationRequest(query=request["pt"], language="pt")).books
 
 
-def answer_request(request: dict, books: list[Book]) -> Result:
+def answer_request(request: dict, books: list[Book], generate: Generate) -> Result:
     answer, error = None, ""
     start = time.perf_counter()
     try:
-        answer = write_answer(request["pt"], books, Language.portuguese, ask_ollama)
+        answer = write_answer(request["pt"], books, Language.portuguese, generate)
     except GenerationError as failure:
         error = str(failure)
     return Result(request["pt"], request["id"], books, answer, error, time.perf_counter() - start)
 
 
-def summarize(results: list[Result]) -> str:
+def summarize(results: list[Result], provider: str) -> str:
     valid = sum(not result.problems for result in results)
     problems = Counter(str(problem) for result in results for problem in result.problems)
     # the answer can't cite the right book when the search didn't find it
@@ -66,7 +69,7 @@ def summarize(results: list[Result]) -> str:
     books = Counter(len(result.answer.citations) for result in results if result.answer)
     times = [result.seconds for result in results]
     return "\n".join([
-        f"model           {MODEL}",
+        f"model           {MODEL} ({provider})",
         f"valid answers   {valid} of {len(results)}",
         f"problems        {dict(problems) or 'none'}",
         f"right book      found by the search in {len(findable)} requests",
@@ -99,14 +102,16 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--save", type=Path, required=True, help="where to save the answers")
     parser.add_argument("--start", type=int, choices=range(10), default=0, help="first request")
+    parser.add_argument("--provider", choices=PROVIDERS, default="ollama", help="where it runs")
     arguments = parser.parse_args()
 
     requests = read_requests("dev")[arguments.start::10]
     found = [search(request) for request in requests]
-    ask_ollama("Answer with one word.", "Hello")  # load the model before measuring the time
-    results = [answer_request(*pair) for pair in zip(requests, found)]
+    generate = PROVIDERS[arguments.provider]
+    generate("Answer with one word.", "Hello")  # load the model before measuring the time
+    results = [answer_request(*pair, generate) for pair in zip(requests, found)]
 
-    summary = summarize(results)
+    summary = summarize(results, arguments.provider)
     print(summary)
     sections = [write_section(number, result) for number, result in enumerate(results, 1)]
     header = f"# Respostas com citação\n\n```text\n{summary}\n```"

@@ -4,8 +4,9 @@ Needs the budget of the Modal workspace set first, because each request can turn
 
 Run from the project root:
     modal run -m deploy.modal_app::download    # only once: saves the model in a Volume, without GPU
-    modal deploy -m deploy.modal_app           # DAILY_LIMIT=150 in the environment changes the limit
+    modal deploy -m deploy.modal_app           # DAILY_LIMIT=90 in the environment changes the limit
     modal app stop shelfrat-llm                # turns it off
+    modal container list                       # has to be empty after the stop
 """
 
 import json
@@ -24,7 +25,6 @@ from app import llm
 # the same version and the same file that were evaluated on the local machine
 OLLAMA = "https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-amd64.tar.zst"
 OLLAMA_SHA256 = "af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d"
-MODEL = "qwen3.5:4b-q4_K_M"
 MODEL_DIGEST = "d8b0f5e9760c"
 MODELS_FOLDER = "/models"
 
@@ -64,8 +64,8 @@ def read_digests() -> dict[str, str]:
 
 
 def check_model() -> None:
-    if not read_digests().get(MODEL, "").startswith(MODEL_DIGEST):
-        raise RuntimeError(f"{MODEL} is missing or is not the file that was evaluated")
+    if not read_digests().get(llm.MODAL_MODEL, "").startswith(MODEL_DIGEST):
+        raise RuntimeError(f"{llm.MODAL_MODEL} is missing or is not the file that was evaluated")
 
 
 def start_ollama() -> subprocess.Popen:
@@ -84,7 +84,7 @@ def start_ollama() -> subprocess.Popen:
 @app.function(image=model_image, volumes={MODELS_FOLDER: volume}, timeout=30 * 60)
 def download() -> None:
     server = start_ollama()
-    subprocess.run(["ollama", "pull", MODEL], check=True)
+    subprocess.run(["ollama", "pull", llm.MODAL_MODEL], check=True)
     check_model()
     server.terminate()
     server.wait()
@@ -94,7 +94,7 @@ def download() -> None:
 @app.cls(
     image=model_image,
     volumes={MODELS_FOLDER: volume},
-    gpu="L4",
+    gpu=["L4", "A10"],  # the A10 costs more, and is used only when there is no L4 free
     cpu=2,
     memory=8192,
     min_containers=0,
@@ -112,7 +112,7 @@ class Model:
     def generate(self, system: str, user: str) -> dict[str, str]:
         # not in start: Modal keeps restarting a container that fails to start, with the GPU on
         check_model()
-        text, done_reason = llm.chat(system, user, MODEL)
+        text, done_reason = llm.chat(system, user, llm.MODAL_MODEL)
         return {"text": text, "done_reason": done_reason}
 
 

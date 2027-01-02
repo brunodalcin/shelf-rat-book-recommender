@@ -4,7 +4,7 @@ Uses 1 in every 10 requests from evals/dev.jsonl, in Portuguese, and saves the a
 to read: a valid citation doesn't mean that the text is true. Needs Ollama running on this machine.
 With --provider modal, uses the server of deploy/modal_app.py instead, and costs money.
 
-Run from the project root: python -m scripts.evaluate_answers --save answers.md [--start 3]
+Run from the project root: python -m scripts.evaluate_answers --save answers.md [--start 3 5]
 """
 
 import argparse
@@ -16,12 +16,14 @@ from pathlib import Path
 import numpy as np
 
 from app.answer import Answer, Generate, write_answer
-from app.llm import MODEL, GenerationError, ask_modal, ask_ollama
+from app.llm import MODAL_MODEL, MODEL, GenerationError, ask_modal, ask_ollama
 from app.main import recommend
 from app.schemas import Book, Language, RecommendationRequest
 from scripts.evaluate import read_requests
 
-PROVIDERS = {"ollama": ask_ollama, "modal": ask_modal}
+PROVIDERS = {"ollama": (ask_ollama, MODEL), "modal": (ask_modal, MODAL_MODEL)}
+# so many in a row mean that the server is down, and each new try can cost money
+MAX_FAILURES = 3
 
 
 @dataclass
@@ -52,7 +54,20 @@ def answer_request(request: dict, books: list[Book], generate: Generate) -> Resu
     return Result(request["pt"], request["id"], books, answer, error, time.perf_counter() - start)
 
 
-def summarize(results: list[Result], provider: str) -> str:
+def answer_requests(
+    requests: list[dict], found: list[list[Book]], generate: Generate
+) -> list[Result]:
+    results = []
+    for request, books in zip(requests, found):
+        results.append(answer_request(request, books, generate))
+        last = results[-MAX_FAILURES:]
+        if len(last) == MAX_FAILURES and not any(result.answer for result in last):
+            print(f"stopped after {MAX_FAILURES} failures in a row: {last[-1].error}")
+            break
+    return results
+
+
+def summarize(results: list[Result], model: str) -> str:
     valid = sum(not result.problems for result in results)
     problems = Counter(str(problem) for result in results for problem in result.problems)
     # the answer can't cite the right book when the search didn't find it
@@ -69,7 +84,7 @@ def summarize(results: list[Result], provider: str) -> str:
     books = Counter(len(result.answer.citations) for result in results if result.answer)
     times = [result.seconds for result in results]
     return "\n".join([
-        f"model           {MODEL} ({provider})",
+        f"model           {model}",
         f"valid answers   {valid} of {len(results)}",
         f"problems        {dict(problems) or 'none'}",
         f"right book      found by the search in {len(findable)} requests",
@@ -101,17 +116,19 @@ def write_section(number: int, result: Result) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--save", type=Path, required=True, help="where to save the answers")
-    parser.add_argument("--start", type=int, choices=range(10), default=0, help="first request")
+    parser.add_argument(
+        "--start", type=int, choices=range(10), nargs="+", default=[0], help="first requests"
+    )
     parser.add_argument("--provider", choices=PROVIDERS, default="ollama", help="where it runs")
     arguments = parser.parse_args()
 
-    requests = read_requests("dev")[arguments.start::10]
+    requests = [r for start in arguments.start for r in read_requests("dev")[start::10]]
     found = [search(request) for request in requests]
-    generate = PROVIDERS[arguments.provider]
+    generate, model = PROVIDERS[arguments.provider]
     generate("Answer with one word.", "Hello")  # load the model before measuring the time
-    results = [answer_request(*pair, generate) for pair in zip(requests, found)]
+    results = answer_requests(requests, found, generate)
 
-    summary = summarize(results, arguments.provider)
+    summary = summarize(results, model)
     print(summary)
     sections = [write_section(number, result) for number, result in enumerate(results, 1)]
     header = f"# Respostas com citação\n\n```text\n{summary}\n```"

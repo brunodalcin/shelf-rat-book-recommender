@@ -7,6 +7,8 @@ from http.client import HTTPException
 
 URL = "http://127.0.0.1:11434/api/chat"
 MODEL = "qwen3.5:4b"
+# the full name of the same file, because the short name can change to another one
+MODAL_MODEL = "qwen3.5:4b-q4_K_M"
 # the default context changes with the memory of the GPU
 OPTIONS = {"temperature": 0, "seed": 0, "num_ctx": 4096, "num_predict": 400}
 # the first request also loads the model

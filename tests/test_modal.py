@@ -1,5 +1,6 @@
 import io
 import json
+import runpy
 import traceback
 import urllib.error
 
@@ -149,7 +150,7 @@ def test_a_model_failure_stops_the_gpu(monkeypatch, failure):
     assert model.cancelled
 
 
-@pytest.mark.parametrize("digests", [{}, {modal_app.MODEL: "492e37dc6907"}])
+@pytest.mark.parametrize("digests", [{}, {llm.MODAL_MODEL: "492e37dc6907"}])
 def test_does_not_use_another_file_of_the_model(monkeypatch, digests):
     monkeypatch.setattr(modal_app, "read_digests", lambda: digests)
     monkeypatch.setattr(llm, "chat", lambda *_: pytest.fail("called the model"))
@@ -157,18 +158,83 @@ def test_does_not_use_another_file_of_the_model(monkeypatch, digests):
         modal_app.Model().generate.local("rules", "question")
 
 
-@pytest.mark.parametrize(("options", "used"), [([], "ollama"), (["--provider", "modal"], "modal")])
-def test_the_evaluation_uses_the_chosen_provider(monkeypatch, tmp_path, options, used):
+def test_the_settings_that_limit_the_cost_and_the_access(monkeypatch):
+    settings = {}
+
+    def record(name):
+        return lambda **options: settings.update({name: options}) or (lambda target: target)
+
+    class FakeApp:
+        def __init__(self, name):
+            self.cls = record("Model")
+
+        def function(self, **options):
+            return lambda target: settings.update({target.__name__: options}) or target
+
+    monkeypatch.setattr(modal_app.modal, "App", FakeApp)
+    monkeypatch.setattr(modal_app.modal, "fastapi_endpoint", record("endpoint"))
+    runpy.run_path(modal_app.__file__)
+
+    assert settings["endpoint"] == {"method": "POST", "requires_proxy_auth": True}
+    assert settings["ask"]["max_containers"] == 1
+    model = settings["Model"]
+    assert model["gpu"] == ["L4", "A10"]
+    assert (model["min_containers"], model["max_containers"]) == (0, 1)
+    assert model["scaledown_window"] == 60
+    assert model["retries"] == 0
+
+
+def evaluate(monkeypatch, path, options, generate):
+    """Run the evaluation with ten requests, and return the providers that it called."""
     calls = []
 
     def fake(name):
-        return lambda system, user: calls.append(name) or "no citation"
+        return lambda system, user: calls.append(name) or generate(len(calls))
 
-    monkeypatch.setattr(evaluate_answers, "PROVIDERS", {n: fake(n) for n in ("ollama", "modal")})
-    request = {"id": "1", "pt": "um livro sobre uma família"}
-    monkeypatch.setattr(evaluate_answers, "read_requests", lambda split: [request])
-    path = tmp_path / "answers.md"
+    models = {"ollama": llm.MODEL, "modal": llm.MODAL_MODEL}
+    providers = {name: (fake(name), model) for name, model in models.items()}
+    monkeypatch.setattr(evaluate_answers, "PROVIDERS", providers)
+    requests = [{"id": "1", "pt": "um livro sobre uma família"}] * 10
+    monkeypatch.setattr(evaluate_answers, "read_requests", lambda split: requests)
     monkeypatch.setattr("sys.argv", ["evaluate_answers", "--save", str(path), *options])
     evaluate_answers.main()
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("options", "used", "model"),
+    [([], "ollama", "qwen3.5:4b\n"), (["--provider", "modal"], "modal", "qwen3.5:4b-q4_K_M\n")],
+)
+def test_the_evaluation_uses_the_chosen_provider(monkeypatch, tmp_path, options, used, model):
+    path = tmp_path / "answers.md"
+    calls = evaluate(monkeypatch, path, options, lambda count: "no citation")
     assert calls == [used, used]  # one to load the model and one answer
-    assert f"({used})" in path.read_text(encoding="utf-8")
+    assert f"model           {model}" in path.read_text(encoding="utf-8")
+
+
+def test_the_evaluation_loads_the_model_once_for_two_starts(monkeypatch, tmp_path):
+    options = ["--start", "6", "8"]
+    calls = evaluate(monkeypatch, tmp_path / "a.md", options, lambda count: "no citation")
+    assert len(calls) == 1 + 2
+
+
+def test_the_evaluation_stops_when_the_server_is_down(monkeypatch, tmp_path):
+    def generate(count):
+        if count in (2, 4, 5, 6):  # the third call works, so the count starts again
+            raise llm.GenerationError("Modal failed: 502")
+        return "no citation"
+
+    path = tmp_path / "answers.md"
+    starts = [str(number) for number in range(10)]
+    calls = evaluate(monkeypatch, path, ["--start", *starts], generate)
+    assert len(calls) == 6
+    assert "valid answers   0 of 5" in path.read_text(encoding="utf-8")
+
+
+def test_the_evaluation_stops_if_the_model_does_not_load(monkeypatch, tmp_path):
+    def generate(count):
+        assert count == 1
+        raise llm.GenerationError("Modal failed: 502")
+
+    with pytest.raises(llm.GenerationError):
+        evaluate(monkeypatch, tmp_path / "answers.md", [], generate)

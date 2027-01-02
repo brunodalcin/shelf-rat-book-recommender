@@ -15,6 +15,7 @@ from app.schemas import Book
 Author = tuple[str, str]  # last name and first initial
 
 ARTICLE = re.compile(r"^(?:the|an?|os?|as|uma?) ")
+INDEFINITE_ARTICLE = re.compile(r"(?:an?|uma?) ")
 SUBTITLE = re.compile(r"\s*(?::|\(|, or,| - )", re.I)
 NAME_SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "phd", "md"}
 
@@ -38,6 +39,7 @@ COMPARISON = re.compile(
 ASKS_FOR_MORE = re.compile(
     r"\b(?:like|similar|more|another|next|else|parecid|semelhante|mais|outr[oa]|algo|tipo|assim)", re.I
 )
+ASKS_FOR_SIMILAR = re.compile(r"\b(?:like|similar|next|parecid|semelhante|assim)", re.I)
 DISLIKED = re.compile(
     r"\b(?:odiei|odiava|detestei|detesto|nao (?:gostei|curti|amei|quero)|nada (?:tipo|como|parecid[oa])|"
     r"hated?|disliked|(?:didn.?t|did not|don.?t|do not) (?:like|love|enjoy|want)|nothing like|not like)\b"
@@ -163,8 +165,11 @@ class CitedBooks:
             return None
         for form in COMPARISON.finditer(request):
             needs_more = form["weak"] and not ASKS_FOR_MORE.search(request)
+            may_be_subject = form["weak"] and not ASKS_FOR_SIMILAR.search(request)
             for name in self._possible_names(request[form.end() :]):
                 if needs_more and " " not in title_key(name):
+                    continue
+                if self._is_subject(name, may_be_subject):
                     continue
                 if found := self._look_up(name):
                     return self._choose_author(found)
@@ -175,6 +180,17 @@ class CitedBooks:
         yield text
         for separator in reversed(list(SEPARATOR.finditer(text))):
             yield text[: separator.start()]
+
+    def _is_subject(self, name: str, may_be_subject: bool) -> bool:
+        """Whether a lowercase name with an article is a subject, as in "like a fairy tale"."""
+        if name != name.lower():
+            return False
+        words = only_words(name)
+        # "a little princess" has the article of the title
+        if INDEFINITE_ARTICLE.match(words) and words not in self._written:
+            return True
+        # "I loved the sea and want another adventure"
+        return may_be_subject and remove_article(words) in self._common_words
 
     def _look_up(self, name: str) -> set[int]:
         """Every book with this name, which may be of different authors."""

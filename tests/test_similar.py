@@ -80,6 +80,9 @@ def test_finds_the_cited_book_in_each_form(recommender, request_text):
         ("for fans of The Hunger Games", "The Hunger Games Trilogy", "Collins"),
         ("um livro parecido com Rápido e Devagar", "Thinking, Fast and Slow", "Kahneman"),
         ("livros como 1984", "1984", "Orwell"),
+        ("something like a little princess", "A Little Princess", "Burnett"),
+        ("i loved the shining, want more like it", "The Shining", "King"),
+        ("I loved The Road, want another book", "The Road", "McCarthy"),
     ],
 )
 def test_finds_the_right_book(recommender, request_text, title, author):
@@ -107,6 +110,9 @@ def test_finds_the_right_book(recommender, request_text, title, author):
         "I hate books like Gone Girl",
         "nothing like Gone Girl",
         "but not like Gone Girl",
+        "something like a fairy tale",
+        "I loved the sea and want another adventure",
+        "i loved the road, want another book",
     ],
 )
 def test_other_requests_are_left_to_the_normal_search(recommender, request_text):

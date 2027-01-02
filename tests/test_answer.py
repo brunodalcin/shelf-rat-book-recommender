@@ -5,7 +5,14 @@ import urllib.error
 import pytest
 
 from app import llm
-from app.answer import MAX_DESCRIPTION, MAX_EXCERPT, build_prompt, check_answer, write_answer
+from app.answer import (
+    MAX_DESCRIPTION,
+    MAX_EXCERPT,
+    WARNING,
+    build_prompt,
+    check_answer,
+    write_answer,
+)
 from app.schemas import Book, Language
 
 
@@ -29,8 +36,19 @@ TITLES = ["Gilead: A Novel", "Scaling Up", "Cabin", "Five Survive", "Os Irmãos"
 BOOKS = [make_book(number, title) for number, title in enumerate(TITLES, 1)]
 
 
-def ask(text: str, books: list[Book] = BOOKS, language: Language = Language.portuguese):
-    return write_answer("um pedido", books, language, lambda system, user: text)
+def reply_in_order(*replies: str):
+    """A fake model, and the messages that it receives."""
+    calls, pending = [], iter(replies)
+
+    def generate(system: str, user: str) -> str:
+        calls.append((system, user))
+        return next(pending)
+
+    return generate, calls
+
+
+def ask(text: str, books=BOOKS, language=Language.portuguese, fits: str = "YES"):
+    return write_answer("um pedido", books, language, reply_in_order(text, fits)[0])
 
 
 def numbers(answer) -> list[int]:
@@ -90,6 +108,60 @@ def test_the_other_books_in_english():
         "What the description says:"
     ) in text
     assert "English text 2" in text and "português" not in text
+
+
+@pytest.mark.parametrize("reply", ["YES", " yes.\n"])
+def test_a_book_that_fits_has_no_warning(reply):
+    answer = ask('"Gilead" [1]', fits=reply)
+    assert answer.fits is True
+    assert answer.text.startswith('"Gilead" [1]\n\nOutras')
+
+
+@pytest.mark.parametrize("language", Language)
+@pytest.mark.parametrize("reply", ["NO", "", "Maybe", "YES and NO"])
+def test_warns_when_the_book_may_not_fit(reply, language):
+    answer = ask('"Gilead" [1]', language=language, fits=reply)
+    assert answer.fits is False
+    assert answer.problems == []
+    assert numbers(answer) == [1, 2, 3]
+    good = ask('"Gilead" [1]', language=language).text
+    assert answer.text == f"{WARNING[language]}\n\n{good}"
+
+
+def test_warns_about_the_only_book():
+    answer = ask('"Gilead" [1]', BOOKS[:1], fits="NO")
+    assert answer.text == (
+        "Nenhum livro da busca parece atender bem ao seu pedido. O mais próximo:\n\n"
+        '"Gilead" [1]'
+    )
+
+
+def test_judges_only_the_recommended_book():
+    generate, calls = reply_in_order('"Cabin" [3]', "YES")
+    write_answer("um pedido", BOOKS, Language.portuguese, generate)
+    assert len(calls) == 2
+    assert calls[1][1] == (
+        'Request: um pedido\n\nBook:\n"Cabin" [1]\n'
+        "Author: Someone (2000)\nDescription: Texto em português 3"
+    )
+
+
+def test_does_not_judge_a_text_with_problems():
+    generate, calls = reply_in_order("Leia o [7].")
+    answer = write_answer("um pedido", BOOKS, Language.portuguese, generate)
+    assert answer.fits is None
+    assert answer.text == "Leia o [7]."
+    assert len(calls) == 1
+
+
+def test_an_error_in_the_second_call_is_raised():
+    def generate(system, user):
+        if "YES or NO" in system:
+            raise llm.GenerationError("no answer")
+        return '"Gilead" [1]'
+
+    with pytest.raises(llm.GenerationError):
+        write_answer("um pedido", BOOKS, Language.portuguese, generate)
 
 
 @pytest.mark.parametrize(
@@ -154,8 +226,16 @@ def test_the_prompt_cleans_and_cuts_the_books():
     user = build_prompt("a request", [book], Language.english)[1]
     assert '"The Best Book" [1]' in user
     assert "[3]" not in user
-    assert user.count("x") < MAX_DESCRIPTION
+    assert user.split("Description: ")[1].startswith("Good x")
+    assert len(user.split("Description: ")[1].split("\n")[0]) == MAX_DESCRIPTION == 1500
     assert check_answer('"The Best Book" [1]', [book]).problems == []
+
+
+def test_quotes_leave_the_prompt_but_stay_in_the_excerpt():
+    text = 'O "homem dos insetos" e a “rainha” «má»'
+    books = [BOOKS[0], make_book(2, "Cabin", description_pt=text)]
+    assert "O homem dos insetos e a rainha má" in build_prompt("x", books, Language.portuguese)[1]
+    assert text in ask('"Gilead" [1]', books).text
 
 
 def test_does_not_call_the_model_without_books():

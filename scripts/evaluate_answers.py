@@ -58,6 +58,8 @@ def summarize(results: list[Result]) -> str:
     shown = [(r, [c.isbn13 for c in r.answer.citations]) for r in findable if not r.problems]
     first = sum(isbns[0] == r.expected for r, isbns in shown)
     among = sum(r.expected in isbns for r, isbns in shown)
+    warned = [r for r in results if not r.problems and not r.answer.fits]
+    wrong_warnings = sum(r.answer.citations[0].isbn13 == r.expected for r in warned)
     # the same books without the model
     search_first = sum(r.books[0].isbn13 == r.expected for r in findable)
     search_among = sum(r.expected in [book.isbn13 for book in r.books[:3]] for r in findable)
@@ -70,6 +72,7 @@ def summarize(results: list[Result]) -> str:
         f"right book      found by the search in {len(findable)} requests",
         f"  recommended   {first}  (first of the search: {search_first})",
         f"  among shown   {among}  (first 3 of the search: {search_among})",
+        f"warnings        {len(warned)}  (on the right book: {wrong_warnings})",
         f"books cited     {', '.join(f'{n}: {books[n]} answers' for n in sorted(books))}",
         f"time            median {np.median(times):.1f} s  slowest {max(times):.1f} s",
     ])
